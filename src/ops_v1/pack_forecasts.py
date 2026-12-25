@@ -6,7 +6,7 @@ How to read one:
     z = np.load("energy_combination_L2.npz")
     forecast = np.exp(z["ref"][:, :, None] + z["step"] * 1e-4)     # [origin, series, horizon] in GWh (energy) or MW (peak)
 z["origin"] holds the last known day of each forecast, z["series"] the names; horizon 1 is the day after the origin.
-Values are rounded to steps of 0.01 %.
+Values are rounded to steps of 0.01 %. A step of -32768 means "no value" (level L2star needs the measured temperature of the target day).
 """
 import numpy as np
 
@@ -26,13 +26,16 @@ def main():
         jobs |= {f"{m}_L2": (lambda m=m: K.load(target, m, "L2")) for m in ("ridge", "gbm") + K.SMALL}
         for name, f in jobs.items():
             P = f()
-            ref = P.mean(-1).astype(np.float32)
-            step = np.round((P - ref[:, :, None].astype(float)) / 1e-4)
-            assert np.isfinite(P).all() and np.abs(step).max() < 32767, (target, name)
+            ok = np.isfinite(P)
+            assert ok[:, :, 0][:-1].all() and (ok.all() or name.endswith("star")), (target, name)       # L2*: no measured temperature after the last day
+            ref = np.where(ok, P, 0).sum(-1) / np.maximum(ok.sum(-1), 1)
+            ref = ref.astype(np.float32)
+            step = np.where(ok, np.round((P - ref[:, :, None].astype(float)) / 1e-4), -32768)
+            assert np.abs(step[ok]).max() < 32767, (target, name)
             path = OUT / f"{target}_{name}.npz"
             np.savez_compressed(path, ref=ref, step=step.astype(np.int16), **ident)
             with np.load(path) as z:
-                assert np.abs(z["ref"][:, :, None].astype(float) + z["step"] * 1e-4 - P).max() < 6e-5, (target, name)
+                assert np.abs(z["ref"][:, :, None].astype(float) + z["step"] * 1e-4 - P)[ok].max() < 6e-5, (target, name)
             total += path.stat().st_size
             print(path.name, round(path.stat().st_size / 1e6, 2), "MB")
     print("all together", round(total / 1e6, 1), "MB")
