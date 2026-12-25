@@ -28,3 +28,8 @@
 - 26 December 2026, 01:21 IST, after the first result of the recurrent network at level L2 had been seen (from two days ahead on it has a lower error than ridge and LightGBM). Added as
   exploratory: the network at level L1 and for the peak demand, and a combination of four members (ridge, LightGBM, FM and network, one quarter each). The main combination and the primary
   tests stay as they were fixed.
+- 26 December 2026, 02:10 IST. The GPU run on Kaggle is complete except for one part: the two low-rank-adapter (LoRA) settings of the fine-tuning could not be tried, because the version of a
+  library on Kaggle (torchao 0.10.0) does not fit the adapter package. The setting was therefore chosen by the fixed rule between the two settings that train all weights (learning rates 1e-5 and
+  1e-6); the rule picked 1e-6. The fine-tuned models are secondary and enter no primary test.
+- 26 December 2026, 02:13 IST. Check, no change: the three small foundation models were also run on a processor without GPU for the last 380 origins (energy, L2). The medians differ from the GPU
+  results by at most 0.0006 in logs (0.06 %).
