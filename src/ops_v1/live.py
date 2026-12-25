@@ -1,11 +1,14 @@
 """The live forecast: 14 days after the last published day, for all 40 series, energy and peak.
 
+python live.py prepare FOLDER   only without a GPU: reads the foundation-model files of the latest origins (fm_gpu.py with LAST_ORIGINS=380) and
+                       writes them in the layout of the back-test; run it with OPS_RESULTS set to a scratch folder that holds the ridge and LightGBM files
 python live.py write   takes the last origin of every back-test file at level L2 and writes
                        data/ops_v1/live/live_forecast_<origin>.csv (median, 10 % and 90 % points)
 python live.py score PANEL_ENERGY.csv PANEL_PEAK.csv   compares it with values published later (same layout as energy_GWh.csv)
 """
 import hashlib
 import sys
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -18,6 +21,24 @@ import run_local as R
 
 OUT = core.DATA / "live"
 UNIT = {"energy": "GWh", "peak": "MW"}
+
+
+def prepare(folder):
+    from fm_effects import SMALL, target_effects, unpack_forecast
+    for target in ("energy", "peak"):
+        files = {m: Path(folder) / f"{target}_{m}_L2.npz" for m in SMALL}
+        if not all(f.exists() for f in files.values()):
+            print("not complete:", target); continue
+        C = context.Context(target)
+        org = R.origins(C)
+        k = len(np.load(files[SMALL[0]])["M"])
+        first = (len(org) - k) // R.EVERY * R.EVERY                 # the effects are fitted once per block of 28 origins, counted from the first origin
+        fx = target_effects(C, org[first:], "L2", modes=["forecast"])["forecast"][-k:]
+        for m, f in files.items():
+            M, _ = unpack_forecast(dict(np.load(f)))
+            P = np.full((len(org), len(C.names), core.H), np.nan)
+            P[-k:] = M + fx
+            R.save(f"{target}_{m}_L2", C, org, P)
 
 
 def write():
@@ -59,4 +80,4 @@ def score(energy_csv, peak_csv):
 
 
 if __name__ == "__main__":
-    write() if sys.argv[1] == "write" else score(*sys.argv[2:4])
+    {"prepare": prepare, "write": write, "score": score}[sys.argv[1]](*sys.argv[2:])
