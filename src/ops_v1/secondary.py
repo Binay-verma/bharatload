@@ -183,6 +183,29 @@ def rain_errors():
     write(t.rename_axis("date"), "worst_days")
 
 
+def measures():
+    """Other error measures for the main models: India in GWh or MW, areas relative to their mean demand."""
+    rows = []
+    for target in ("energy", "peak"):
+        C, F = frame(target)
+        arms = {"seasonal naive": ("naive", "L0"), "exponential smoothing": ("ets", "L0"), "benchmark regression": ("vanilla", "L2"), "ridge": ("ridge", "L2"), "LightGBM": ("gbm", "L2"), "recurrent network": ("gru", "L2")}
+        P = {}
+        for k, (m, l) in arms.items():
+            try:
+                P[k] = K.load(target, m, l)
+            except FileNotFoundError:
+                pass
+        P["FM"], P["combination"] = K.fm(target, "L2"), K.combination(target, "L2")
+        level = np.nanmean(np.where(F.test[:, None, :], F.Y, np.nan), axis=0)[:, 1]                                        # mean demand of every series in the test period
+        for k, p in P.items():
+            for h in (1, 2, 7, 14):
+                e = np.where(F.test[:, h - 1][:, None], np.exp(p[:, :, h - 1]) - F.Y[:, :, h - 1], np.nan)
+                rmse, me = np.sqrt(np.nanmean(e ** 2, 0)), np.nanmean(e, 0)
+                rows.append(dict(target=target, model=k, horizon=h, mae_india=np.nanmean(np.abs(e[:, 39])), rmse_india=rmse[39], rmse_india_pct=100 * rmse[39] / level[39], bias_india_pct=100 * me[39] / level[39],
+                                 mae_areas_pct=100 * np.mean(np.nanmean(np.abs(e), 0)[AREAS] / level[AREAS]), rmse_areas_pct=100 * np.mean(rmse[AREAS] / level[AREAS]), bias_areas_pct=100 * np.mean(me[AREAS] / level[AREAS])))
+    write(pd.DataFrame(rows), "measures", False)
+
+
 def encodings():
     """Typed flags only, public holidays only, both: ridge and FM, all days and festival days."""
     C, F = frame("energy")
@@ -417,7 +440,16 @@ def effects():
         lo, hi = np.nanquantile(obs[:, j], [.01, .99])
         on = (grid >= lo) & (grid <= hi)
         rows += [dict(area=s, temperature=t, effect=v) for t, v in zip(grid[on], 100 * (np.exp(g[on] - g[on].min()) - 1))]
-    write(pd.DataFrame(rows), "effects_temperature", False)
+    e = pd.DataFrame(rows)
+    write(e, "effects_temperature", False)
+    # the same effects in the form of Harish et al. (2020): days above 30 degC against days of 21 to 24 degC
+    rows = []
+    for s in core.ALL34:
+        q, T = e[e.area == s], C.obs[s].loc["2019":C.idx[-1]].dropna()
+        f = lambda x: np.log1p(np.interp(x, q.temperature, q.effect) / 100).mean()
+        hot, mild = T[T > 30], T[(T >= 21) & (T <= 24)]
+        rows.append(dict(area=s, days_above_30=len(hot), days_21_to_24=len(mild), change=100 * (np.exp(f(hot) - f(mild)) - 1) if len(hot) and len(mild) else np.nan))
+    write(pd.DataFrame(rows), "effects_hot_days", False)
     cols, rows = list(C.typed_df.columns), []
     past = np.arange(C.n) >= C.idx.get_loc(pd.Timestamp("2019-01-01"))
     for j, f in enumerate(cols):
@@ -479,7 +511,7 @@ def published():
 
 ALL = dict(weather=weather, weather_peak=lambda: weather("peak"), states=states, states_peak=lambda: states("peak"), periods=periods, periods_peak=lambda: periods("peak"),
            hot=hot, festivals=festivals, encodings=encodings, foundation=foundation, ranges=ranges, ranges_peak=lambda: ranges("peak"), reconciled=reconciled,
-           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights, published=published, operator_peak=operator_peak, festival_dates=festival_dates, clean_pairs=clean_pairs, rain_errors=rain_errors)
+           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights, published=published, operator_peak=operator_peak, festival_dates=festival_dates, clean_pairs=clean_pairs, rain_errors=rain_errors, measures=measures)
 
 if __name__ == "__main__":
     for n in (sys.argv[1:] or ALL):

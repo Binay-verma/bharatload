@@ -1,6 +1,6 @@
 """Back-test of the models that run on a normal computer. Usage: python run_local.py MODEL TARGET LEVEL
 
-MODEL ridge | gbm | gru | ets | naive     TARGET energy | peak     LEVEL L0 | L1 | L2 (L2 writes forecast and actual weather)
+MODEL ridge | gbm | gru | ets | naive | vanilla     TARGET energy | peak     LEVEL L0 | L1 | L2 (L2 writes forecast and actual weather)
 A fourth word "typed" or "pooled" runs the ridge model with only that festival encoding.
 Each run writes results/ops_v1/pred/{target}_{model}_{level}.npz with log forecasts [origin, series, horizon].
 """
@@ -176,6 +176,36 @@ def naive(C, level, org):
     P = np.stack([Y[org + h - 7 * int(np.ceil(h / 7))] for h in HS], axis=2)
     save(f"{C.target}_naive_L0", C, org, P)
     save(f"{C.target}_yesterday_L0", C, org, np.repeat(Y[org][:, :, None], core.H, 2))
+
+
+def vanilla(C, level, org, years=3):
+    """The benchmark regression of the load forecasting competitions for daily data: trend, weekday, month, and temperature (to the third power) within every month.
+    It knows no recent demand. Fitted per series on the last three years with measured temperature, every 28 days."""
+    modes = {"L2": ["forecast", "perfect"]}[level]
+    Y = np.exp(C.ly.to_numpy())
+    dow, mon = C.long.dayofweek.to_numpy(), C.long.month.to_numpy() - 1
+    free = lockdown_mask(C.idx, before=0, after=1)
+
+    def X(rows, T, u):
+        t = (T - 25.0) / 10.0
+        M = np.eye(12)[mon[rows]]
+        return np.concatenate([np.ones((len(rows), 1)), (rows[:, None] - u) / 365.0, np.eye(7)[dow[rows]][:, 1:], M[:, 1:], M * t[:, None], M * t[:, None] ** 2, M * t[:, None] ** 3], 1)
+    P = {m: np.full((len(org), len(C.names), core.H), np.nan) for m in modes}
+    obs = C.temps("perfect")
+    for i in range(0, len(org), EVERY):
+        block = org[i:i + EVERY]
+        u = block[0]
+        r = np.arange(u - 365 * years + 1, u + 1)
+        r = r[(r >= 0) & free[np.maximum(r, 0)]]
+        for j, s in enumerate(C.names):
+            A = X(r, obs[s][r, 0], u)
+            b = np.linalg.solve(A.T @ A + 1e-6 * np.eye(A.shape[1]), A.T @ Y[r, j])
+            for m in modes:
+                for h in HS:
+                    T = block + h
+                    P[m][i:i + len(block), j, h - 1] = np.log(np.maximum(X(T, C.temps(m, h)[s][T, 0], u) @ b, .2 * Y[u, j]))
+    for m in modes:
+        save(f"{C.target}_vanilla_{level}{'star' if m == 'perfect' else ''}", C, org, P[m])
 
 
 if __name__ == "__main__":

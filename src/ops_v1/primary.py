@@ -64,7 +64,7 @@ def all_forecasts(target):
     for m, l in (("naive", "L0"), ("yesterday", "L0"), ("ets", "L0")):
         out[f"{m} {l}"] = K.load(target, m, l)
     for l in ("L0", "L1", "L2", "L2star"):
-        for m in ("ridge", "gbm", "gru") + K.SMALL:
+        for m in ("vanilla", "ridge", "gbm", "gru") + K.SMALL:
             try:
                 out[f"{m} {l}"] = K.load(target, m, l)
             except FileNotFoundError:
