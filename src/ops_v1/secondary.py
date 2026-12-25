@@ -372,9 +372,33 @@ def weights():
     write(pd.DataFrame(rows), "weights", False)
 
 
+def published():
+    """Errors that open projects report for the same series, and ours for the same target, lead time and period."""
+    rows = []
+    C, F = frame("energy")
+    c = {l: K.combination("energy", l) for l in ("L1", "L2", "L2star")}
+    pc = {l: F.pct(p) for l, p in c.items()}
+    for h, known, perfect in ((1, 1.16, 1.03), (7, 3.14, 2.25)):
+        on = (F.date[:, h - 1] >= np.datetime64("2024-11-12")) & (F.date[:, h - 1] <= np.datetime64("2026-11-11"))
+        m = {l: np.nanmean(e[on][:, 39, h - 1]) for l, e in pc.items()}
+        rows.append(dict(project="arun0786-co", target="India, energy", horizon=h, period="12 Nov 2024 to 11 Nov 2026", input="weather of the target day unknown", theirs=known, ours=m["L1"], level="L1", days=int(on.sum())))
+        rows.append(dict(project="arun0786-co", target="India, energy", horizon=h, period="12 Nov 2024 to 11 Nov 2026", input="measured weather of the target day", theirs=perfect, ours=m["L2star"], level="L2*", days=int(on.sum())))
+    on = (F.date[:, 0] >= np.datetime64("2023-01-01")) & (F.date[:, 0] <= np.datetime64("2024-04-27"))
+    rows.append(dict(project="sanwal-05", target="states, energy, median", horizon=1, period="1 Jan 2023 to 27 Apr 2024", input="measured weather of the target day", theirs=3.29,
+                     ours=np.nanmedian(np.nanmean(pc["L2star"][on][:, AREAS, 0], 0)), level="L2*", days=int(on.sum())))
+    C, F = frame("peak")
+    e = F.pct(K.combination("peak", "L2"))[:, :, 1]
+    on = (F.date[:, 1] >= np.datetime64("2024-01-20")) & (F.date[:, 1] <= np.datetime64("2026-12-21"))
+    m = np.nanmean(e[on], 0)
+    st = [s for s in pd.read_csv(core.DATA / "source/gs_weather_daily.csv.gz").state.unique() if s != "DVC"]
+    for t, v, theirs in (("India, peak", m[39], 1.80), ("5 regions, peak, median", np.median(m[REGIONS]), 3.17), ("22 states, peak, median", np.median([m[C.names.index(s)] for s in st]), 4.22)):
+        rows.append(dict(project="Grid-Sentinel", target=t, horizon=2, period="20 Jan 2024 to 21 Dec 2026", input="archived weather forecasts", theirs=theirs, ours=v, level="L2", days=int(on.sum())))
+    write(pd.DataFrame(rows), "published", False)
+
+
 ALL = dict(weather=weather, weather_peak=lambda: weather("peak"), states=states, states_peak=lambda: states("peak"), periods=periods, periods_peak=lambda: periods("peak"),
            hot=hot, festivals=festivals, encodings=encodings, foundation=foundation, ranges=ranges, ranges_peak=lambda: ranges("peak"), reconciled=reconciled,
-           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights)
+           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights, published=published)
 
 if __name__ == "__main__":
     for n in (sys.argv[1:] or ALL):
