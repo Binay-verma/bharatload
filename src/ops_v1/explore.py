@@ -7,9 +7,13 @@ python explore.py gbm            LightGBM with the three weather inputs, quarter
 python explore.py gbmfc          LightGBM trained on archived temperature forecasts where they exist (from June 2021)
 python explore.py analyse        tables x_weather_models, x_trained_on_forecasts, x_fourth_member, x_ranges_by_season
 """
+import json
+import os
 import sys
 import time
 import warnings
+
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -91,6 +95,13 @@ def _quarters(C, org, first, train, predict, tag, keep=.35, rounds=500):
         if len(oo) == 0:
             continue
         t0 = time.time()
+        part = Path(os.environ["KEEP_PARTS"]) / f"{tag.replace(' ', '_')}_{a.date()}.npz" if "KEEP_PARTS" in os.environ else None
+        if part and part.exists():                          # quarter finished before an interruption, with the state of the random numbers after it
+            z = np.load(part)
+            for name in predict:
+                P[name][pos[oo]] = z[name]
+            rng.bit_generator.state = json.loads(str(z["state"]))
+            continue
         for g in R.GROUPS:
             kp = min(1.0, keep * 14 / (len(g) * 2.5))
             tr = pd.concat([G.table(C.ly, C.pooled, C.typed, train, None, allo[allo + h <= u], [h], C.names, True, rng, kp, ("fest", "temp")) for h in g], ignore_index=True)
@@ -99,6 +110,8 @@ def _quarters(C, org, first, train, predict, tag, keep=.35, rounds=500):
                 te = G.table(C.ly, C.pooled, C.typed, f, None, oo, list(g), C.names, False, use=("fest", "temp"))
                 p = m.predict(te[cols].to_numpy(np.float32), num_threads=G.PARAMS["num_threads"]) + te["_L"].to_numpy()
                 P[name][pos[te["_o"].to_numpy()], te["_j"].to_numpy(), te["h"].to_numpy() - 1] = p
+        if part:
+            np.savez(part, state=json.dumps(rng.bit_generator.state), **{name: P[name][pos[oo]] for name in predict})
         print(tag, a.date(), round(time.time() - t0), "s", flush=True)
     for name in predict:
         R.save(f"energy_{name}_L2", C, org, P[name])

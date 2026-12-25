@@ -127,11 +127,19 @@ def gru(C, level, org, seeds=(0, 1), epochs=14):
         u = C.idx.get_indexer([a])[0] - 1
         sel = (org > u) & (C.idx[org] < b)
         t0 = time.time()
+        part = Path(os.environ["KEEP_PARTS"]) / f"{C.target}_gru_{level}_{a.date()}.npz" if "KEEP_PARTS" in os.environ else None
+        if part and part.exists():                          # half-year finished before an interruption; every half-year starts from its own seed
+            z = np.load(part)
+            for m in modes:
+                Q[m][sel] = z[str(m)]
+            continue
         for s in seeds:
             net = R.train(D, ok[ok + core.H <= u], epochs=epochs, seed=s)
             for m in modes:
                 q = R.predict(net, D, org[sel], tf[m] if m else {h: None for h in HS} and None)
                 Q[m][sel] = np.where(np.isnan(Q[m][sel]), 0, Q[m][sel]) + q / len(seeds)
+        if part:
+            np.savez(part, **{str(m): Q[m][sel] for m in modes})
         print("gru", level, a.date(), round(time.time() - t0), "s", flush=True)
     for m in modes:
         save(f"{C.target}_gru_{level}{'star' if m == 'perfect' else ''}", C, org, Q[m][..., 4], Q=Q[m])
