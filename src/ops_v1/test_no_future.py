@@ -25,8 +25,8 @@ def spoiled(C, t):
     D.w = core.shares(E.reindex(D.long))
     po = pd.read_csv(core.DATA / "festival_pooled.csv", index_col=0, parse_dates=True).reindex(D.long)
     D.pooled = core.aggregate({a: po[a].to_numpy(float)[:, None] for a in core.ALL34}, D.w, D.long)
-    obs = C.obs.astype(float)
-    obs.iloc[t + 1:] = rng.uniform(0, 45, obs.iloc[t + 1:].shape)
+    obs = C.obs.copy()                                                     # same number type, so that rounding is the same as well
+    obs.iloc[t + 1:] = rng.uniform(0, 45, obs.iloc[t + 1:].shape).astype(obs.iloc[0].dtype)
     D.obs = obs
     D.W = core.Weather(obs, C.W.fc)
     D._area, D._series = {}, {}
@@ -94,11 +94,11 @@ if __name__ == "__main__":
             t = C.pos(d); D = spoiled(C, t)
             for level in ("L0", "L1", "L2"):
                 a, b = ridge_at(C, t, level, hs), ridge_at(D, t, level, hs)
-                assert np.allclose(a, b, atol=1e-9), (target, d, level, np.abs(a - b).max())
+                assert np.allclose(a, b, rtol=0, atol=1e-9), (target, d, level, np.abs(a - b).max())
             for level in ("L1", "L2"):
                 for a, b in zip(fm_input_at(C, t, level), fm_input_at(D, t, level)):
-                    assert np.isfinite(a).all() and np.allclose(a, b, atol=1e-9), ("foundation model input", target, d, level, np.abs(a - b).max())
+                    assert np.isfinite(a).all() and np.allclose(a, b, rtol=0, atol=1e-9), ("foundation model input", target, d, level, np.abs(a - b).max())
             if target == "energy":
                 a, b = gbm_at(C, t, hs), gbm_at(D, t, hs)
-                assert np.allclose(a, b, atol=1e-9), ("gbm", d, np.abs(a - b).max())
+                assert np.allclose(a, b, rtol=0, atol=1e-9), ("gbm", d, np.abs(a - b).max())
             print(target, d, "ridge L0 L1 L2, foundation-model inputs L1 L2" + (", LightGBM L2" if target == "energy" else "") + ": ok", flush=True)

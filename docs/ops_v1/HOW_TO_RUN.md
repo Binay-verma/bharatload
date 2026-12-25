@@ -42,6 +42,7 @@ Every run writes `results/ops_v1/pred/TARGET_MODEL_LEVEL.npz` with log forecasts
 | `python src/ops_v1/check_numbers.py` | computes the main numbers a second time with separate code and compares |
 | `python src/ops_v1/live.py write` | the forecast for the next 14 days |
 | `python src/ops_v1/live.py score ENERGY.csv PEAK.csv` | compares that forecast with values published later |
+| `python src/ops_v1/pack_forecasts.py` | small copies of the main forecasts in `results/ops_v1/forecasts/`; the file says how to read them |
 | `python src/ops_v1/figures.py` | the figures |
 | `python src/ops_v1/paper.py` | paper and supplement as Word, PDF and LaTeX. Every number in the text is read from the tables; `numbers_used.csv` lists them |
 
