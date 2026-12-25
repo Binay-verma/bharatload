@@ -1,0 +1,308 @@
+"""Secondary analyses of the protocol (section 8, last paragraph). Descriptive; no claim of confirmation.
+
+python secondary.py [NAME ...]    writes results/ops_v1/tables/s_*.csv; without a name everything that has its inputs.
+"""
+import sys
+
+import numpy as np
+import pandas as pd
+
+import analysis as A
+import combine as K
+import context
+import core
+import run_local as R
+
+OUT = core.ROOT / "results/ops_v1/tables"
+AREAS, REGIONS, INDIA = slice(0, 34), slice(34, 39), slice(39, 40)
+SEASON = {4: "April to June", 5: "April to June", 6: "April to June", 7: "July to September", 8: "July to September", 9: "July to September",
+          10: "October to November", 11: "October to November", 12: "December to March", 1: "December to March", 2: "December to March", 3: "December to March"}
+# first day on which a model cannot have seen the outcome in training (protocol, section 8)
+CLEAN = {"chronos3s": "2025-01-16", "chronos3b": "2025-01-16", "chronos3l": "2025-01-16", "chronos2": "2025-11-01", "timesfm3": "2026-09-01"}
+_C, _F = {}, {}
+
+
+def frame(target):
+    if target not in _F:
+        _C[target] = context.Context(target)
+        _F[target] = A.Frame(_C[target], R.origins(_C[target]))
+    return _C[target], _F[target]
+
+
+def write(d, name, index=True):
+    OUT.mkdir(parents=True, exist_ok=True)
+    d.to_csv(OUT / f"s_{name}.csv", index=index)
+    print(f"-- {name}"); print(d.round(4).to_string(max_rows=60))
+
+
+def dates(F, h):
+    return pd.DatetimeIndex(F.date[:, h - 1])
+
+
+def weather(target="energy"):
+    """Value of weather by horizon: L0, L1, L2, L2* and how much of the possible gain the real forecasts deliver."""
+    C, F = frame(target)
+    c = {l: K.combination(target, l) for l in ("L0", "L1", "L2", "L2star")}
+    rows = []
+    for s, tag in ((AREAS, "areas"), (INDIA, "India")):
+        for h in R.HS:
+            m = {l: np.nanmean(F.scaled(c[l])[:, s, h - 1]) for l in c}
+            r = dict(series=tag, horizon=h, **{f"mase_{l}": v for l, v in m.items()}, **{f"mape_{l}": np.nanmean(F.pct(c[l])[:, s, h - 1]) for l in c})
+            for a, b, n in (("L1", "L0", "festivals"), ("L2", "L1", "weather"), ("L2star", "L2", "perfect"), ("L2star", "L1", "all_weather")):
+                r[f"{n}_pct"], r[f"{n}_low"], r[f"{n}_high"] = A.rel_ci(F, c[a], c[b], h, series=s, draws=2000)
+            r["share_delivered"] = (m["L1"] - m["L2"]) / (m["L1"] - m["L2star"])
+            rows.append(r)
+    write(pd.DataFrame(rows), f"weather_{target}", False)
+
+
+def states(target="energy"):
+    """One row per series: errors of the main arms and the test of weather against no weather for that series."""
+    C, F = frame(target)
+    arms = {"seasonal naive": K.load(target, "naive", "L0"), "ridge": K.load(target, "ridge", "L2"), "LightGBM": K.load(target, "gbm", "L2"), "FM": K.fm(target, "L2")}
+    arms |= {f"combination {l}": K.combination(target, l) for l in ("L0", "L1", "L2", "L2star")}
+    for h in (1, 2, 7, 14):
+        d = pd.DataFrame({k: np.nanmean(F.scaled(p)[:, :, h - 1], 0) for k, p in arms.items()}, index=C.names)
+        m = pd.DataFrame({f"MAPE {k}": np.nanmean(F.pct(p)[:, :, h - 1], 0) for k, p in arms.items()}, index=C.names)
+        t = []
+        for j in range(len(C.names)):
+            s = slice(j, j + 1)
+            a, b = A.test(F, arms["combination L2"], arms["combination L1"], h, series=s), A.test(F, arms["combination L2"], arms["seasonal naive"], h, series=s)
+            t.append(dict(p_weather=a["p"], p_naive=b["p"], days=a["days"]))
+        t = pd.DataFrame(t, index=C.names)
+        for k in ("p_weather", "p_naive"):
+            t.loc[core.ALL34, k + "_bh"] = A.bh(t.loc[core.ALL34, k])
+        d["mean GWh or MW"] = C.Yact.loc["2023":].mean()
+        write(d.join(m).join(t), f"states_{target}_h{h}")
+
+
+def periods(target="energy"):
+    """By year and by season."""
+    C, F = frame(target)
+    arms = {"seasonal naive": K.load(target, "naive", "L0")} | {f"combination {l}": K.combination(target, l) for l in ("L0", "L1", "L2", "L2star")}
+    rows = []
+    for h in (1, 2, 7, 14):
+        dt = dates(F, h)
+        for by, key in (("year", dt.year.astype(str)), ("season", dt.month.map(SEASON))):
+            for g in sorted(set(key[F.test[:, h - 1]])):
+                on = (np.asarray(key) == g) & F.test[:, h - 1]
+                for s, tag in ((AREAS, "areas"), (INDIA, "India")):
+                    rows.append(dict(horizon=h, by=by, group=g, series=tag, days=int(on.sum()),
+                                     **{f"MASE {k}": np.nanmean(F.scaled(p)[on][:, s, h - 1]) for k, p in arms.items()},
+                                     **{f"MAPE {k}": np.nanmean(F.pct(p)[on][:, s, h - 1]) for k, p in arms.items()}))
+    write(pd.DataFrame(rows), f"periods_{target}", False)
+
+
+def hot(target="energy", share=.05):
+    """The hottest 5 % of the test days of every area (measured temperature)."""
+    C, F = frame(target)
+    T = C.obs[core.ALL34].reindex(C.long).to_numpy(float)
+    arms = {f"combination {l}": K.combination(target, l) for l in ("L0", "L1", "L2", "L2star")}
+    rows = []
+    for h in (1, 2, 3, 5, 7, 10, 14):
+        pos = np.minimum(F.org + h, len(C.long) - 1)
+        t = np.where(F.test[:, h - 1][:, None], T[pos], np.nan)
+        cut = np.nanquantile(t, 1 - share, axis=0)
+        on = t >= cut
+        rows.append(dict(horizon=h, **{k: np.nanmean(np.where(on, F.scaled(p)[:, AREAS, h - 1], np.nan)) for k, p in arms.items()}))
+    write(pd.DataFrame(rows), f"hot_{target}", False)
+
+
+def festivals(target="energy"):
+    """Festival days against other days, and one row per festival family, day-ahead."""
+    C, F = frame(target)
+    c = {l: K.combination(target, l) for l in ("L0", "L1", "L2")}
+    rows = []
+    for h in (1, 2, 3, 7, 14):
+        for tag, on in (("festival days", F.festival[:, h - 1]), ("other days", ~F.festival[:, h - 1])):
+            m = np.repeat(on[:, None], core.H, 1)
+            r = dict(horizon=h, days=tag, n=int((on & F.test[:, h - 1]).sum()))
+            for s, st in ((AREAS, "areas"), (INDIA, "India")):
+                for l in c:
+                    r[f"MASE {l} {st}"] = np.nanmean(F.scaled(c[l])[on][:, s, h - 1])
+                    r[f"MAPE {l} {st}"] = np.nanmean(F.pct(c[l])[on][:, s, h - 1])
+                r[f"L1 vs L0 % {st}"], r[f"low {st}"], r[f"high {st}"] = A.rel_ci(F, c["L1"], c["L0"], h, series=s, mask=m, draws=2000)
+            rows.append(r)
+    write(pd.DataFrame(rows), f"festival_days_{target}", False)
+    fam = pd.Series(C.typed_df.columns).str.replace(r"[+-]\d+$", "", regex=True).to_numpy()
+    h, rows = 2, []
+    T = np.minimum(F.org + h, len(C.long) - 1)
+    for f in pd.unique(fam):
+        on = (C.typed[T][:, fam == f].any(1)) & F.test[:, h - 1]
+        r = dict(festival=f, days=int(on.sum()))
+        for s, st in ((AREAS, "areas"), (INDIA, "India")):
+            for l in c:
+                r[f"MASE {l} {st}"] = np.nanmean(F.scaled(c[l])[on][:, s, h - 1])
+                r[f"MAPE {l} {st}"] = np.nanmean(F.pct(c[l])[on][:, s, h - 1])
+        rows.append(r)
+    write(pd.DataFrame(rows).sort_values("MASE L0 areas", ascending=False), f"festival_families_{target}", False)
+
+
+def encodings():
+    """Typed flags only, public holidays only, both: ridge and FM, all days and festival days."""
+    C, F = frame("energy")
+    arms = {"ridge": {"none": K.load("energy", "ridge", "L0"), "public holidays": K.load("energy", "ridge-pooled", "L1"), "typed": K.load("energy", "ridge-typed", "L1"),
+                      "both": K.load("energy", "ridge", "L1")}}
+    try:
+        arms["FM"] = {"none": K.fm("energy", "L0"), "public holidays": K.fm("energy", "L1p"), "typed": K.fm("energy", "L1t"), "both": K.fm("energy", "L1")}
+    except FileNotFoundError:
+        pass
+    rows = []
+    for m, d in arms.items():
+        for h in (1, 2, 3, 7, 14):
+            for tag, on in (("all days", None), ("festival days", F.festival), ("other days", ~F.festival)):
+                for enc, p in d.items():
+                    e = F.scaled(p)[:, :, h - 1]
+                    e = e if on is None else np.where(on[:, h - 1][:, None], e, np.nan)
+                    r = dict(model=m, horizon=h, days=tag, coding=enc, MASE=np.nanmean(e[:, AREAS]))
+                    q = F.pct(p)[:, 39, h - 1]
+                    r["MAPE India"] = np.nanmean(q if on is None else np.where(on[:, h - 1], q, np.nan))
+                    if enc != "none":
+                        r["change %"], r["low"], r["high"] = A.rel_ci(F, p, d["none"], h, mask=on, draws=2000)
+                    rows.append(r)
+    write(pd.DataFrame(rows), "encodings", False)
+
+
+FM_ARMS = [("raw", "L0"), ("raw, whole history", "L0long"), ("own covariates", "native"), ("adjusted, festivals", "L1"), ("adjusted, festivals and temperature", "L2"),
+           ("adjusted, 40 series together", "L2x"), ("adjusted, perfect temperature", "L2star")]
+
+
+def foundation():
+    """All foundation-model arms by horizon, and the comparison with LightGBM before and after the last possible training day."""
+    C, F = frame("energy")
+    P = {}
+    for m in K.SMALL + ("chronos3b", "chronos3l"):
+        for name, l in FM_ARMS:
+            try:
+                P[(m, name)] = K.load("energy", m, l)
+            except FileNotFoundError:
+                pass
+    for a in ("L2", "L2star", "native"):
+        try:
+            P[("chronos2", {"L2": "fine-tuned, adjusted", "L2star": "fine-tuned, adjusted, perfect temperature", "native": "fine-tuned, own covariates"}[a])] = K.load("energy", "chronos2tuned", a)
+        except FileNotFoundError:
+            pass
+    ref = {"ridge": K.load("energy", "ridge", "L2"), "LightGBM": K.load("energy", "gbm", "L2")}
+    d = A.table(F, {**{(k, ""): v for k, v in ref.items()}, **P}, R.HS)
+    write(d, "foundation_mase")
+    write(A.table(F, {**{(k, ""): v for k, v in ref.items()}, **P}, R.HS, INDIA, "pct"), "foundation_mape_india")
+    rows = []
+    for (m, name), p in P.items():
+        if name not in ("raw", "adjusted, festivals and temperature", "own covariates"):
+            continue
+        cut = np.datetime64(CLEAN[m])
+        for h in (1, 2, 7, 14):
+            late = F.date >= cut
+            for tag, on in (("before", ~late), ("after", late)):
+                r = dict(model=m, arm=name, horizon=h, period=tag, first_clean_day=CLEAN[m], days=int((on[:, h - 1] & F.test[:, h - 1]).sum()))
+                for k, q in ref.items():
+                    r[f"vs {k} %"], r[f"{k} low"], r[f"{k} high"] = A.rel_ci(F, p, q, h, mask=on, draws=2000)
+                rows.append(r)
+    write(pd.DataFrame(rows), "foundation_clean_days", False)
+
+
+def ranges(target="energy"):
+    """Coverage and quantile score of the combination's ranges and of the models' own deciles."""
+    C, F = frame(target)
+    own = {}
+    for l in ("L0", "L1", "L2", "L2star"):
+        own[f"combination {l}"] = K.ranges(F, K.combination(target, l))
+    own["seasonal naive"] = K.ranges(F, K.load(target, "naive", "L0"))
+    for m in K.SMALL:
+        own[f"{m} L2, own deciles"] = K.load(target, m, "L2", "Q")
+        own[f"{m} L2, own errors"] = K.ranges(F, K.load(target, m, "L2"))
+    try:
+        own["GRU L2, own deciles"] = K.load(target, "gru", "L2", "Q")
+    except FileNotFoundError:
+        pass
+    rows, bya, bys = [], {}, []
+    for k, Q in own.items():
+        cv, cr = A.coverage(F, Q), A.crps(F, Q)
+        w = np.where(F.test[:, None, :], np.exp(Q[..., 8]) - np.exp(Q[..., 0]), np.nan) / F.scale[:, :, None]
+        for h in R.HS:
+            rows.append(dict(arm=k, horizon=h, coverage=np.nanmean(cv[:, AREAS, h - 1]), crps=np.nanmean(cr[:, AREAS, h - 1]), width=np.nanmean(w[:, AREAS, h - 1]),
+                             coverage_india=np.nanmean(cv[:, 39, h - 1]), crps_india=np.nanmean(cr[:, 39, h - 1])))
+        if k == "combination L2":
+            bya = {f"h{h}": np.nanmean(cv[:, :, h - 1], 0) for h in (1, 2, 7, 14)}
+            for h in (2, 7, 14):
+                ss = dates(F, h).month.map(SEASON)
+                for g in sorted(set(ss)):
+                    bys.append(dict(horizon=h, season=g, coverage=np.nanmean(cv[np.asarray(ss == g)][:, AREAS, h - 1]), coverage_india=np.nanmean(cv[np.asarray(ss == g)][:, 39, h - 1])))
+            levels = [dict(horizon=h, decile=i + 1, share_below=np.nanmean(np.where(np.isfinite(F.Y[:, AREAS, h - 1]) & F.test[:, h - 1][:, None] & np.isfinite(Q[:, AREAS, h - 1, i]),
+                                                                                    np.log(F.Y[:, AREAS, h - 1]) <= Q[:, AREAS, h - 1, i], np.nan))) for h in (1, 2, 7, 14) for i in range(9)]
+    write(pd.DataFrame(rows), f"ranges_{target}", False)
+    write(pd.DataFrame(bya, index=C.names), f"coverage_by_series_{target}")
+    write(pd.DataFrame(bys), f"coverage_by_season_{target}", False)
+    write(pd.DataFrame(levels), f"reliability_{target}", False)
+
+
+def reconciled():
+    """Forecasts that add up: areas, regions, India."""
+    C, F = frame("energy")
+    P = K.combination("energy", "L2")
+    Rc = K.reconcile(F, P)
+    bottom = P.copy()                                            # simple alternative: add the states up
+    G = np.exp(P)
+    for i, (r, m) in enumerate(core.AREAS.items()):
+        bottom[:, 34 + i] = np.log(G[:, [core.ALL34.index(a) for a in m]].sum(1))
+    bottom[:, 39] = np.log(G[:, :34].sum(1))
+    rows = []
+    for h in R.HS:
+        for s, tag in ((AREAS, "areas"), (REGIONS, "regions"), (INDIA, "India")):
+            r = dict(horizon=h, series=tag)
+            for k, p in (("direct", P), ("added up", bottom), ("reconciled", Rc)):
+                r[f"MAPE {k}"] = np.nanmean(F.pct(p)[:, s, h - 1]); r[f"MASE {k}"] = np.nanmean(F.scaled(p)[:, s, h - 1])
+            r["reconciled vs direct %"], r["low"], r["high"] = A.rel_ci(F, Rc, P, h, series=s, draws=2000)
+            rows.append(r)
+    write(pd.DataFrame(rows), "reconciled", False)
+    R.save("energy_reconciled_L2", C, F.org, Rc)
+
+
+def operator():
+    """All-India energy: our errors and the errors that Grid-India publishes for its own day-ahead forecast."""
+    from primary import operator_error
+    C, F = frame("energy")
+    op = operator_error(F)
+    arms = {f"combination {l}": K.combination("energy", l) for l in ("L0", "L1", "L2", "L2star")} | {"ridge L2": K.load("energy", "ridge", "L2")}
+    try:
+        arms["reconciled L2"] = K.load("energy", "reconciled", "L2")
+    except FileNotFoundError:
+        pass
+    E = {k: F.pct(p)[:, 39, 1] for k, p in arms.items()}
+    ok = np.isfinite(op) & np.isfinite(E["combination L2"])
+    dt = dates(F, 2)
+    day = pd.DataFrame({"operator": op, **E}, index=dt)[ok]
+    day.index.name = "date"
+    write(day, "operator_daily")
+    rows = [dict(period="all", days=len(day), **{f"mean {k}": v for k, v in day.mean().items()}, **{f"median {k}": v for k, v in day.median().items()},
+                 **{f"days above 3 % {k}": float((day[k] > 3).mean()) for k in ("operator", "combination L2")}, closer=float((day["combination L2"] < day.operator).mean()))]
+    for y, g in day.groupby(day.index.year):
+        rows.append(dict(period=str(y), days=len(g), **{f"mean {k}": v for k, v in g.mean().items()}, **{f"median {k}": v for k, v in g.median().items()},
+                         **{f"days above 3 % {k}": float((g[k] > 3).mean()) for k in ("operator", "combination L2")}, closer=float((g["combination L2"] < g.operator).mean())))
+    write(pd.DataFrame(rows), "operator", False)
+
+
+def volume():
+    """Absolute errors added over the 34 areas in GWh per day, and as a share of India's energy."""
+    C, F = frame("energy")
+    arms = {"seasonal naive": K.load("energy", "naive", "L0")} | {f"combination {l}": K.combination("energy", l) for l in ("L0", "L1", "L2", "L2star")}
+    rows = []
+    for h in (1, 2, 3, 7, 14):
+        full = np.isfinite(F.ae(arms["combination L2"])[:, AREAS, h - 1]).all(1)
+        tot = F.Y[full][:, AREAS, h - 1].sum(1).mean()
+        rows.append(dict(horizon=h, days=int(full.sum()), energy=tot, **{k: F.ae(p)[full][:, AREAS, h - 1].sum(1).mean() for k, p in arms.items()}))
+    d = pd.DataFrame(rows)
+    for k in arms:
+        d[f"{k} %"] = 100 * d[k] / d.energy
+    write(d, "volume", False)
+
+
+ALL = dict(weather=weather, weather_peak=lambda: weather("peak"), states=states, states_peak=lambda: states("peak"), periods=periods, periods_peak=lambda: periods("peak"),
+           hot=hot, festivals=festivals, encodings=encodings, foundation=foundation, ranges=ranges, ranges_peak=lambda: ranges("peak"), reconciled=reconciled,
+           operator=operator, volume=volume)
+
+if __name__ == "__main__":
+    for n in (sys.argv[1:] or ALL):
+        try:
+            ALL[n]()
+        except FileNotFoundError as e:
+            print("skipped", n, "-", e)
