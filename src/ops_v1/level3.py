@@ -1,0 +1,204 @@
+"""Level L3 of the protocol: rain, humidity and sunshine on top of temperature, 23 large states, origins from 2024 on.
+
+python level3.py fetch    archived GFS forecasts of the three quantities from the Open-Meteo Previous Runs service (from January 2024)
+python level3.py build    corrects them with the regression used for temperature -> data/ops_v1/weather_l3.npz
+python level3.py ridge    ridge model            python level3.py gbm    LightGBM
+python level3.py fm GPU_OUTPUT_FOLDER            foundation models (their series without the L3 effects come from the GPU run)
+Forecast files: results/ops_v1/pred/energy_{ridge,gbm,chronos2,timesfm3,chronos3s}_{L3,L3star}.npz
+"""
+import json
+import sys
+import time
+
+import numpy as np
+import pandas as pd
+
+import context
+import core
+import run_local as R
+from wx import VARS, extra_features, observed
+
+RAW = core.DATA / "source/l3_gfs_previous_days.csv.gz"
+FIRST = pd.Timestamp("2024-02-01")                       # first origin; the archive starts in January 2024
+HOURLY = {"rain": "precipitation", "rh": "relative_humidity_2m", "sun": "shortwave_radiation"}
+
+
+def points():
+    import io
+    import zipfile
+    p = pd.read_csv(io.BytesIO(zipfile.ZipFile(core.DATA / "source/weather_archive.zip").read("points.csv")))
+    return p[p.tier == 1]
+
+
+def fetch(start="2024-01-01", end="2026-12-24"):
+    """One request per place, about 165 of the service's units each; waits so that the free limits (600 a minute) hold."""
+    import requests
+    out, names = [], [f"{v}_previous_day{k}" for v in HOURLY.values() for k in range(1, 8)]
+    done = pd.read_csv(RAW, parse_dates=["date"]) if RAW.exists() else None
+    for _, p in points().iterrows():
+        if done is not None and (done.area == p.area).any():
+            out.append(done[done.area == p.area]); continue
+        q = dict(latitude=p.lat, longitude=p.lon, hourly=",".join(names), models="gfs_seamless", timezone="Asia/Kolkata", start_date=start, end_date=end)
+        r = requests.get("https://previous-runs-api.open-meteo.com/v1/forecast", params=q, timeout=120)
+        if r.status_code != 200:
+            print(p.area, r.status_code, r.text[:300], flush=True); break
+        j = r.json()["hourly"]
+        h = pd.DataFrame({n: j[n] for n in names}, index=pd.to_datetime(j["time"]))
+        g = h.groupby(h.index.normalize())
+        n = g.count()
+        d = pd.DataFrame(index=n.index)
+        for v, c in HOURLY.items():
+            for k in range(1, 8):
+                x = f"{c}_previous_day{k}"
+                y = g[x].mean() if v == "rh" else g[x].sum() * (.0036 if v == "sun" else 1)
+                d[f"{v}_lead{k}"] = y.where(n[x] >= 22)
+        out.append(d.rename_axis("date").reset_index().assign(area=p.area))
+        pd.concat(out).round(3).to_csv(RAW, index=False)
+        print(p.area, len(d), "days, complete", round(float(d.notna().all(axis=1).mean()), 3), flush=True)
+        time.sleep(20)
+    return pd.concat(out)
+
+
+def build():
+    """Forecasts for 1 to 14 days, each corrected with errors known at the origin; on the scale that the models use."""
+    import weather_build as WB
+    C = context.Context("energy")
+    O = observed(C)
+    d = pd.read_csv(RAW, parse_dates=["date"])
+    st = list(O["rain"].columns)
+    fc, rows = {}, []
+    for v in VARS:
+        obs = O[v].copy(); obs.loc[C.idx[-1] + pd.Timedelta(days=1):] = np.nan
+        normal = WB.seasonal_normal(obs.loc[:C.idx[-1]].astype(float)).reindex(C.long)
+        for t in normal.index[normal.isna().any(axis=1)]:
+            normal.loc[t] = normal.loc[t - pd.Timedelta(days=364)]
+        L = []
+        for h in range(1, core.H + 1):
+            r = d.pivot(index="date", columns="area", values=f"{v}_lead{min(h, 7)}").reindex(C.long)[st]
+            r = np.log1p(r) if v == "rain" else (r / 10 if v == "rh" else r)
+            if h > 7:
+                r = (r - normal).shift(h - 7) + normal
+            x = WB.fill(WB.correct(r, obs, normal, h), obs, normal, h)
+            L.append(x.to_numpy(np.float32))
+            on = np.asarray((C.long >= pd.Timestamp("2024-03-01")) & (C.long <= C.idx[-1]))
+            e = lambda a: float(np.sqrt(np.nanmean((np.asarray(a, float)[on] - obs.to_numpy(float)[on]) ** 2)))
+            rows.append(dict(variable=v, lead=h, raw=e(r) if h <= 7 else np.nan, corrected=e(x), normal=e(normal)))
+        fc[v] = np.stack(L)
+    np.savez_compressed(core.DATA / "weather_l3.npz", dates=C.long.values.astype("datetime64[D]"), areas=np.array(st), **fc)
+    t = pd.DataFrame(rows)
+    t.to_csv(core.ROOT / "results/ops_v1/tables/s_l3_forecast_errors.csv", index=False)
+    print(t.pivot(index="lead", columns="variable", values=["raw", "corrected", "normal"]).round(3).to_string())
+
+
+def forecasts(C):
+    z = np.load(core.DATA / "weather_l3.npz")
+    d = pd.DatetimeIndex(z["dates"].astype("datetime64[D]"))
+    return {v: {h: pd.DataFrame(z[v][h - 1].astype(float), index=d, columns=list(z["areas"])).reindex(C.long) for h in R.HS} for v in VARS}
+
+
+def features(C, mode, h, fc):
+    """Temperature basis plus the eight extra features, dict series -> date x p."""
+    a, b = C.hinges(mode, h), extra_features(C, mode, h, fc)
+    return {s: np.concatenate([a[s], np.nan_to_num(b[s])], 1) for s in C.names}
+
+
+def make_effects(C):
+    we = {s: v[:C.n] for s, v in features(C, "perfect", 1, None).items()}
+    return core.Effects(C.ly, C.typed[:C.n], {s: C.pooled[s][:C.n] for s in C.names}, we, **R.EFFECTS)
+
+
+def full(P, org, sel, C):
+    out = np.full((len(org), len(C.names), core.H), np.nan)
+    out[sel] = P
+    return out
+
+
+def ridge():
+    import two_stage
+    C = context.Context("energy")
+    fc, eff, org = forecasts(C), make_effects(C), R.origins(C)
+    first = int(np.flatnonzero(C.idx[org] >= FIRST)[0]) // R.EVERY * R.EVERY          # same blocks as in the main run
+    sel = np.arange(first, len(org))
+    for m in ("forecast", "perfect"):
+        w = {h: features(C, m, h, fc) for h in R.HS}
+        P = two_stage.run(C.ly, eff, None, w, C.typed, C.pooled, org[sel], R.HS, every=R.EVERY, **R.RIDGE)
+        R.save(f"energy_ridge_L3{'star' if m == 'perfect' else ''}", C, org, full(P, org, sel, C))
+
+
+def plain(C, mode, h, fc):
+    """The three quantities of the target day for LightGBM, with their mean over the last seven days."""
+    O = observed(C)
+    out, l7 = {}, {}
+    one = {}
+    for v in VARS:
+        x = O[v] if mode == "perfect" else fc[v][h]
+        one[v] = (x.to_numpy(float), O[v].rolling(7, min_periods=1).mean().to_numpy(float))
+    st = list(O["rain"].columns)
+    for k, D in ((0, out), (1, l7)):
+        fa = {a: np.stack([one[v][k][:, j] for v in VARS], 1) for j, a in enumerate(st)}
+        for s in C.names:
+            m = [a for a in core.members(s) if a in fa]
+            if not m:
+                D[s] = np.full((len(C.long), 3), np.nan)
+            elif len(m) == 1:
+                D[s] = fa[m[0]]
+            else:
+                w = C.w[m].to_numpy(); w = w / w.sum(1, keepdims=True)
+                D[s] = np.einsum("da,adp->dp", w, np.stack([fa[a] for a in m]))
+    out["last7"] = l7
+    return out
+
+
+def gbm(keep=.35, rounds=500):
+    import gbm as G
+    C = context.Context("energy")
+    fc, org = forecasts(C), R.origins(C)
+    G_table = lambda mode, o, hs, target, rng=None, kp=1.0: pd.concat([G.table(C.ly, C.pooled, C.typed, lambda h: C.temps(mode, h), lambda h: plain(C, mode, h, fc), o[h] if isinstance(o, dict) else o, [h], C.names,
+                                                                              target, rng, kp, ("fest", "temp", "wx")) for h in hs], ignore_index=True)
+    P = {m: np.full((len(org), len(C.names), core.H), np.nan) for m in ("forecast", "perfect")}
+    free = R.lockdown_mask(C.idx)
+    allo = np.array([i for i in range(40, C.n - 1) if free[i]])
+    rng = np.random.default_rng(1)
+    pos = np.full(C.n, -1); pos[org] = np.arange(len(org))
+    q = list(pd.date_range("2024-01-01", "2027-01-01", freq="QS"))
+    for a, b in zip(q, q[1:]):
+        u = C.idx.get_indexer([a])[0] - 1
+        oo = org[(org > u) & (C.idx[org] < b)]
+        t0 = time.time()
+        for g in R.GROUPS:
+            kp = min(1.0, keep * 14 / (len(g) * 2.5))
+            tr = G_table("perfect", {h: allo[allo + h <= u] for h in g}, g, True, rng, kp)
+            m, cols = G.fit(tr, rounds=rounds)
+            for mode in P:
+                te = G_table(mode, oo, g, False)
+                p = m.predict(te[cols].to_numpy(np.float32), num_threads=G.PARAMS["num_threads"]) + te["_L"].to_numpy()
+                P[mode][pos[te["_o"].to_numpy()], te["_j"].to_numpy(), te["h"].to_numpy() - 1] = p
+        print("L3", a.date(), round(time.time() - t0), "s", flush=True)
+    for mode, p in P.items():
+        R.save(f"energy_gbm_L3{'star' if mode == 'perfect' else ''}", C, org, p)
+
+
+def fm(folder):
+    from pathlib import Path
+    from fm_effects import SMALL, target_effects, unpack_forecast
+    C = context.Context("energy")
+    fc, org = forecasts(C), R.origins(C)
+    memo = {}
+
+    def w(mode, h):
+        if (mode, h) not in memo:
+            memo[(mode, h)] = features(C, mode, h, fc)
+        return memo[(mode, h)]
+    E = target_effects(C, org, "L3", eff=make_effects(C), weather=w)
+    late = C.idx[org] >= FIRST
+    for name in SMALL:
+        f = Path(folder) / f"energy_{name}_L3.npz"
+        if not f.exists():
+            print("not there:", f.name); continue
+        M, _ = unpack_forecast(dict(np.load(f)))
+        for m, e in E.items():
+            R.save(f"energy_{name}_L3{'star' if m == 'perfect' else ''}", C, org, np.where(late[:, None, None], M + e, np.nan))
+
+
+if __name__ == "__main__":
+    globals()[sys.argv[1]](*sys.argv[2:])
