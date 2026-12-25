@@ -1,0 +1,92 @@
+"""Checks that no forecast reads the future: demand and observed weather after an origin are replaced by nonsense and the
+forecast of that origin must not change. Also checks the horizon arithmetic of the weather features on known numbers.
+Run: python test_no_future.py
+"""
+import numpy as np
+import pandas as pd
+
+import context
+import core
+import run_local as R
+import weather_build as wb
+
+ORIGINS = ["2023-03-05", "2024-08-20", "2025-10-19"]      # near Holi, in the monsoon, the day before Diwali
+
+
+def spoiled(C, t):
+    """A context in which everything measured after position t is garbage."""
+    D = context.Context.__new__(context.Context)
+    D.__dict__.update(C.__dict__)
+    rng = np.random.default_rng(0)
+    D.ly = C.ly.copy()
+    D.ly.iloc[t + 1:] = D.ly.iloc[t + 1:].to_numpy() + rng.normal(0, 1, D.ly.iloc[t + 1:].shape)
+    E = core.load_panel("energy")[0].copy()
+    E.iloc[t + 1:] = E.iloc[t + 1:].to_numpy() * rng.uniform(.2, 5, E.iloc[t + 1:].shape)
+    D.w = core.shares(E.reindex(D.long))
+    po = pd.read_csv(core.DATA / "festival_pooled.csv", index_col=0, parse_dates=True).reindex(D.long)
+    D.pooled = core.aggregate({a: po[a].to_numpy(float)[:, None] for a in core.ALL34}, D.w, D.long)
+    obs = C.obs.astype(float)
+    obs.iloc[t + 1:] = rng.uniform(0, 45, obs.iloc[t + 1:].shape)
+    D.obs = obs
+    D.W = core.Weather(obs, C.W.fc)
+    D._area, D._series = {}, {}
+    return D
+
+
+def ridge_at(C, t, level, hs):
+    import two_stage
+    eff = R.make_effects(C, level)
+    wfc = {h: C.hinges("forecast", h) for h in hs} if level == "L2" else None
+    return two_stage.run(C.ly, eff, None, wfc, C.typed, C.pooled, np.array([t]), hs, every=R.EVERY, **R.RIDGE)
+
+
+def gbm_at(C, t, hs):
+    import gbm as G
+    use = ("fest", "temp")
+    allo = np.arange(t - 700, t - 14, 9)
+    rng = np.random.default_rng(1)
+    tr = pd.concat([G.table(C.ly, C.pooled, C.typed, lambda h: C.temps("perfect"), None, allo[allo + h <= t], [h], C.names, True, rng, 1.0, use) for h in hs])
+    m, cols = G.fit(tr, rounds=30)
+    te = G.table(C.ly, C.pooled, C.typed, lambda h: C.temps("forecast", h), None, np.array([t]), hs, C.names, False, use=use)
+    return m.predict(te[cols].to_numpy(np.float32)) + te["_L"].to_numpy()
+
+
+def weather_correction():
+    """Changing the observed temperature after day t must leave every corrected forecast issued at t unchanged."""
+    idx, obs, normal, raw, fc, pts, c = wb.build()
+    t = idx.get_loc(pd.Timestamp("2024-05-10"))
+    o2 = obs.copy(); o2.iloc[t + 1:] = np.random.default_rng(0).uniform(0, 45, o2.iloc[t + 1:].shape)
+    for h in (1, 2, 7):
+        a = wb.correct(raw[h - 1], obs, normal, h).iloc[t + h].to_numpy()
+        b = wb.correct(raw[h - 1], o2, normal, h).iloc[t + h].to_numpy()
+        assert np.allclose(a, b), h
+    n2 = wb.seasonal_normal(o2.loc[:"2026-12-24"]).iloc[t + 1:t + 15].to_numpy()
+    assert np.allclose(n2, normal.iloc[t + 1:t + 15].to_numpy()), "seasonal normal reads the future"
+
+
+def lead_arithmetic():
+    """With obs = 0 and forecasts equal to their lead time, the path at horizon h must read h, h-1, h-2, h-3 (never below 0)."""
+    d = pd.date_range("2024-01-01", periods=40)
+    obs = pd.DataFrame(0.0, d, core.ALL34)
+    fc = {l: pd.DataFrame(float(l), d, core.ALL34) for l in range(1, 15)}
+    W = core.Weather(obs, fc, knots=pd.DataFrame(1.0, range(5), core.ALL34))
+    for h in range(1, 15):
+        got = [x.iloc[30, 0] for x in W.path("forecast", h)]
+        assert got == [max(h - k, 0) for k in range(4)], (h, got)
+
+
+if __name__ == "__main__":
+    lead_arithmetic(); print("lead times: ok")
+    weather_correction(); print("weather correction: ok")
+    hs = [1, 2, 7, 14]
+    for target in ("energy", "peak"):
+        C = context.Context(target)
+        for d in ORIGINS:
+            t = C.pos(d); D = spoiled(C, t)
+            for level in ("L0", "L1", "L2"):
+                a, b = ridge_at(C, t, level, hs), ridge_at(D, t, level, hs)
+                assert np.allclose(a, b, atol=1e-9), (target, d, level, np.abs(a - b).max())
+            if target == "energy":
+                a, b = gbm_at(C, t, hs), gbm_at(D, t, hs)
+                assert np.allclose(a, b, atol=1e-9), ("gbm", d, np.abs(a - b).max())
+            print(target, d, "ridge L0 L1 L2" + (" and LightGBM L2" if target == "energy" else "") + ": ok", flush=True)

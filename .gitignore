@@ -11,3 +11,6 @@ __pycache__/
 !.env.example
 *.pem
 *.key
+
+# rebuilt by src/ops_v1/weather_build.py, not used by the final models
+data/ops_v1/weather_max.npz

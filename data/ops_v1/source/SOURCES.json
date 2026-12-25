@@ -1,0 +1,27 @@
+{
+ "gs_*.csv.gz": {
+  "what": "Grid-India daily Power Supply Position reports parsed to CSV, Open-Meteo weather at one load centre per state, archived day-ahead weather forecasts, and Grid-India's own published demand-forecast errors",
+  "from": "https://github.com/HalcyonVector/Grid-Sentinel (Dataset/)",
+  "commit": "daf6b41fdaee87574c00f2cadf6e8224c187f135",
+  "commit_date": "2026-12-25T06:33:07Z",
+  "licence": "CC BY-SA 4.0 (Open-Meteo weather files: CC BY 4.0)",
+  "note": "gs_study1_totals.csv.gz keeps only the regional and national energy, shortage and demand columns of study1_daily.csv; the others are complete copies"
+ },
+ "zenodo_state_energy_peak_2019_2024.csv.gz": {
+  "what": "Daily state peak met (and energy), Dec 2018 to 27 Apr 2024, used only to fill and arbitrate; energy is taken from the original Zenodo table in data/raw",
+  "from": "Zenodo 10.5281/zenodo.14983362, through the merged copy in https://github.com/Sunnysines/India-Energy-Intelligence (commit 6030af85)",
+  "licence": "CC BY 4.0"
+ },
+ "Robbie Andrew POSOCO_data.csv": {
+  "what": "Third independent compilation of the same reports; used to arbitrate disagreements and never redistributed here",
+  "from": "https://github.com/robbieandrew/robbieandrew.github.io (india/data/POSOCO_data.csv)",
+  "commit": "2ae1796c00520f992a72091a42a0656880130cab",
+  "md5": "384eea94ba36810d025207b6968e74e2"
+ },
+ "weather_archive.zip": {
+  "what": "Observed daily temperature for 33 further points and archived temperature forecasts of the GFS (from March 2021) and ECMWF (from February 2024) models, 1 to 7 days before, for 56 points; the GFS and ECMWF forecast of 25 December 2026 for the next 16 days",
+  "from": "Open-Meteo archive, previous-runs and forecast services, downloaded on 25 December 2026 with tools/weather_downloader/weather_downloader.html; every request is listed in request_log.csv inside the file",
+  "licence": "CC BY 4.0 (Open-Meteo.com)",
+  "md5": "48a16b41cef9f925f2c7dc971c4da8c4"
+ }
+}
