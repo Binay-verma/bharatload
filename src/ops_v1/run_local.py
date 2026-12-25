@@ -1,6 +1,7 @@
 """Back-test of the models that run on a normal computer. Usage: python run_local.py MODEL TARGET LEVEL
 
 MODEL ridge | gbm | gru | ets | naive     TARGET energy | peak     LEVEL L0 | L1 | L2 (L2 writes forecast and actual weather)
+A fourth word "typed" or "pooled" runs the ridge model with only that festival encoding.
 Each run writes results/ops_v1/pred/{target}_{model}_{level}.npz with log forecasts [origin, series, horizon].
 """
 import sys
@@ -174,5 +175,6 @@ if __name__ == "__main__":
     C = context.Context(target)
     org = origins(C)
     t = time.time()
-    globals()[model](C, level, org)
+    only = {"typed": dict(tag="-typed", pooled=False), "pooled": dict(tag="-pooled", typed=False)}
+    globals()[model](C, level, org, **(only[sys.argv[4]] if len(sys.argv) > 4 else {}))
     print(model, target, level, "minutes", round((time.time() - t) / 60, 1))

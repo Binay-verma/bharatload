@@ -14,3 +14,6 @@ __pycache__/
 
 # rebuilt by src/ops_v1/weather_build.py, not used by the final models
 data/ops_v1/weather_max.npz
+
+# forecasts of every model (about 200 MB), rebuilt by src/ops_v1
+results/ops_v1/pred/
