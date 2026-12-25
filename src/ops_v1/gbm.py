@@ -3,6 +3,8 @@
 Target: log demand of day T minus the mean log demand of the last seven known days. Weather in training is the observed
 weather; at forecast time it is what the arm allows (archived forecast or, for the upper bound, observed).
 """
+import os
+
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
@@ -10,7 +12,7 @@ import pandas as pd
 import core
 
 PARAMS = dict(objective="regression_l1", learning_rate=0.05, num_leaves=63, min_data_in_leaf=60, feature_fraction=0.5,
-              bagging_fraction=0.7, bagging_freq=1, lambda_l2=5.0, verbose=-1, num_threads=2, seed=7, deterministic=True,
+              bagging_fraction=0.7, bagging_freq=1, lambda_l2=5.0, verbose=-1, num_threads=int(os.environ.get("THREADS", 2)), seed=7, deterministic=True,
               force_row_wise=True, max_bin=127)
 ROUNDS = 700
 

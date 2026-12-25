@@ -4,6 +4,7 @@ MODEL ridge | gbm | gru | ets | naive     TARGET energy | peak     LEVEL L0 | L1
 A fourth word "typed" or "pooled" runs the ridge model with only that festival encoding.
 Each run writes results/ops_v1/pred/{target}_{model}_{level}.npz with log forecasts [origin, series, horizon].
 """
+import os
 import sys
 import time
 from pathlib import Path
@@ -93,7 +94,7 @@ def gbm(C, level, org, keep=0.35, rounds=500):
             for mode in modes:
                 te = G.table(C.ly, C.pooled, C.typed, (lambda h: C.temps(mode, h)) if mode else None, None, oo, list(g), C.names,
                              False, use=use)
-                p = m.predict(te[cols].to_numpy(np.float32), num_threads=2) + te["_L"].to_numpy()
+                p = m.predict(te[cols].to_numpy(np.float32), num_threads=G.PARAMS["num_threads"]) + te["_L"].to_numpy()
                 P[mode][pos[te["_o"].to_numpy()], te["_j"].to_numpy(), te["h"].to_numpy() - 1] = p
         print(level, a.date(), rows, "rows", round(time.time() - t0), "s", flush=True)
     for mode in modes:
@@ -106,7 +107,7 @@ def gbm(C, level, org, keep=0.35, rounds=500):
 def gru(C, level, org, seeds=(0, 1), epochs=14):
     import gru as R
     import torch
-    torch.set_num_threads(2)
+    torch.set_num_threads(int(os.environ.get("THREADS", 2)))
     T = None
     if level == "L2":
         T = pd.DataFrame({s: C.temps("perfect")[s][:, 0] for s in C.names}, index=C.long).ffill()
@@ -157,7 +158,7 @@ def ets(C, level, org):
     n = int(np.ceil(len(org) / EVERY / 8)) * EVERY                        # pieces that start where a 28-day block starts
     parts = [(Y[:, j], org[a:a + n]) for j in range(len(C.names)) for a in range(0, len(org), n)]
     k = len(range(0, len(org), n))
-    with Pool(2) as p:
+    with Pool(int(os.environ.get("THREADS", 2))) as p:
         r = p.map(_ets_one, parts, chunksize=1)
     P = np.stack([np.concatenate(r[k * j:k * j + k]) for j in range(len(C.names))], 1)
     save(f"{C.target}_ets_L0", C, org, P)

@@ -133,6 +133,18 @@ def error_deciles(F, P, window=365, least=150):
     return out
 
 
+def error_deciles_at(F, P, i, window=365, least=150):
+    """The same for one origin only: [series, horizon, 9]."""
+    out = np.full((P.shape[1], P.shape[2], 9), np.nan)
+    for k in range(P.shape[2]):
+        hi = i - (k + 1)
+        r = np.log(F.Y[max(0, hi - window + 1):hi + 1, :, k]) - P[max(0, hi - window + 1):hi + 1, :, k]
+        if len(r) >= least:
+            with np.errstate(all="ignore"):
+                out[:, k] = np.nanquantile(r, LEVELS, axis=0).T
+    return out
+
+
 def crps(F, Q):
     """Mean pinball loss over nine deciles times two, scaled. Q: log deciles."""
     q = np.exp(Q); y = F.Y[..., None]

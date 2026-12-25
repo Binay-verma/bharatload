@@ -100,7 +100,9 @@ def area_means(long, pts, value, index):
     return pd.DataFrame(out)
 
 
-def build(archive=SRC / "weather_archive.zip", stat="mean", last="2026-12-24", extra_points=True):
+def build(archive=SRC / "weather_archive.zip", stat="mean", last="2026-12-24", extra_points=True, model="gfs"):
+    """model: gfs (used by the study), ecmwf or both (mean of the two). ECMWF forecasts exist for one point in 23 states from
+    5 February 2024 on; other areas and earlier days keep the GFS values."""
     pts, g, o, e, c = read_archive(archive)
     if not extra_points:
         pts = pts[pts.tier < 3]
@@ -124,6 +126,10 @@ def build(archive=SRC / "weather_archive.zip", stat="mean", last="2026-12-24", e
         T = pd.Timestamp(last) + pd.Timedelta(days=h)
         if r.loc[T].isna().all():
             r.loc[T] = now.loc[T]
+        if model != "gfs":
+            x = area_means(e.rename(columns={f"{stat}_lead{h}": "v"})[["id", "date", "v"]], pts[pts.id.isin(e.id)], "v", idx)
+            x = x.where(x.notna(), r)
+            r = x if model == "ecmwf" else (x + r) / 2
         raw.append(r)
         fc.append(fill(correct(r, obs, normal, h), obs, normal, h))
     a7 = raw[6]
