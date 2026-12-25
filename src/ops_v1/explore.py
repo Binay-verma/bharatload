@@ -159,6 +159,26 @@ def seasonal_deciles(F, P, recent=60, half=45, least=60):
     return out
 
 
+def scaled_deciles(F, P, half=30., window=365, least=60):
+    """Deciles of the own log errors after division by their recent mean size, times the mean size known at the origin.
+    Mean size: absolute errors of the days known at the origin, weighted with a half-life of `half` days."""
+    O, S, HH = P.shape
+    r = (np.log(F.Y) - P).astype(float)
+    lam = .5 ** (1 / half)
+    out = np.full((O, S, HH, 9), np.nan, np.float32)
+    for k in range(HH):
+        h, e = k + 1, r[:, :, k]
+        num, den, size = np.zeros(S), np.zeros(S), np.full((O, S), np.nan)
+        for i in range(h, O):
+            ok = np.isfinite(e[i - h])                                                  # the error of the target day i is known then
+            num, den = lam * num + np.where(ok, np.abs(e[i - h]), 0.), lam * den + ok
+            size[i] = np.where(den > 10, np.maximum(num / np.maximum(den, 1e-9), 1e-4), np.nan)
+        z = pd.DataFrame(e / size).rolling(window, min_periods=least)
+        for q in range(9):
+            out[:, :, k, q] = z.quantile((q + 1) / 10).shift(h).to_numpy() * size
+    return out
+
+
 def put(rows, name):
     d = pd.DataFrame(rows)
     d.to_csv(core.RESULTS / f"tables/{name}.csv", index=False)
@@ -224,9 +244,30 @@ def analyse():
                     r[f"{k} %"], r[f"{k} low"], r[f"{k} high"] = A.rel_ci(G, a, z, h, series=s, draws=2000)
                 rows.append(r)
     put(rows, "x_fourth_member")
+    # 3b. which members the combination needs: every set against the main combination
+    rows = []
+    for target in ("energy", "peak"):
+        try:
+            _, G = S.frame(target)
+            f = {k: K.load(target, k, "L2") for k in K.SMALL}
+            m = {"ridge": K.load(target, "ridge", "L2"), "LightGBM": K.load(target, "gbm", "L2"), "FM": K.fm(target, "L2"), "network": K.load(target, "gru", "L2"),
+                 "FM without TimesFM-3.0": (f["chronos2"] + f["chronos3s"]) / 2}
+        except FileNotFoundError:
+            continue
+        c = lambda names: np.mean([m[k] for k in names], axis=0)
+        main = c(("ridge", "LightGBM", "FM"))
+        for names in (("ridge", "LightGBM", "FM"), ("ridge", "LightGBM"), ("ridge", "FM"), ("LightGBM", "FM"), ("ridge", "LightGBM", "FM without TimesFM-3.0"),
+                      ("ridge", "LightGBM", "network"), ("LightGBM", "FM", "network"), ("ridge", "LightGBM", "FM", "network")):
+            q = c(names)
+            for h in (1, 2, 7, 14):
+                for s, tag in ((S.AREAS, "areas"), (S.INDIA, "India")):
+                    r = dict(target=target, members=", ".join(names), horizon=h, series=tag, MASE=np.nanmean(G.scaled(q)[:, s, h - 1]), MAPE=np.nanmean(G.pct(q)[:, s, h - 1]))
+                    r["change"], r["low"], r["high"] = A.rel_ci(G, q, main, h, series=s, draws=2000)
+                    rows.append(r)
+    put(rows, "x_members")
     # 4. ranges that follow the season
     p = mean(base)
-    Q = {"last 365 days": p[..., None] + A.error_deciles(F, p), "season": p[..., None] + seasonal_deciles(F, p)}
+    Q = {"last 365 days": p[..., None] + A.error_deciles(F, p), "season": p[..., None] + seasonal_deciles(F, p), "scaled": p[..., None] + scaled_deciles(F, p)}
     rows = []
     for name, q in Q.items():
         cv, cr = A.coverage(F, q), A.crps(F, q)

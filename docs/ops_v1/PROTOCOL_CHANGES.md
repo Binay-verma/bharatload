@@ -38,3 +38,7 @@
   (`secondary.py festival_dates`).
 - 26 December 2026, 02:49 IST. Added as exploratory: the days with the largest errors for India and the mean signed error by the change of rain (`secondary.py rain_errors`). It uses measured rain and
   only describes errors of forecasts that were already made.
+- 26 December 2026, 04:28 IST. Added as exploratory, after the results of the main system had been seen: (1) combinations with other members (`explore.py analyse`, table x_members), to show what the
+  foundation models, TimesFM-3.0 and the recurrent network contribute; (2) ranges in which every error is divided by the mean size of the recent errors (`scaled_deciles`). Half-lives of 15, 30 and 60 days were
+  tried and gave similar results (coverage of all days 79.5, 79.2 and 79.1 % two days ahead and 78.1, 78.1 and 77.9 % 14 days ahead); the table shows 30 days. The ranges of the main system stay as they are.
+- The computer was switched off from about 03:15 to 04:21 IST on 26 December; two runs were started again from the beginning with the same seeds.
