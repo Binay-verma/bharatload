@@ -21,3 +21,10 @@
   three. The states were updated on a window that started on another weekday than the window of the fit, so the weekly pattern was shifted for six of
   seven origins. Corrected as the protocol describes it (the window keeps its first day); on 48 test origins the corrected forecasts differ from
   complete refits by 0.0014 in logs on average, the wrong ones by 0.057. ETS is in none of the primary tests and not in the combination.
+- 26 December 2026, 00:03 IST. Added as exploratory after the coverage by season had been seen for the mean of ridge and LightGBM: ranges built from the errors of the last 60 days
+  together with those of the same season one year before (`explore.py`, function `seasonal_deciles`). The setting (60 days, plus or minus 45 days) was chosen once and not tuned.
+- 26 December 2026, 00:59 IST. The test that no forecast reads the future (`test_no_future.py`) now also covers the inputs of the foundation models. It passes; nothing in the
+  models changed.
+- 26 December 2026, 01:21 IST, after the first result of the recurrent network at level L2 had been seen (from two days ahead on it has a lower error than ridge and LightGBM). Added as
+  exploratory: the network at level L1 and for the peak demand, and a combination of four members (ridge, LightGBM, FM and network, one quarter each). The main combination and the primary
+  tests stay as they were fixed.
