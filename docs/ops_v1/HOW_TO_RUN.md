@@ -25,11 +25,13 @@ The results of these steps are already in the repository. Sources and licences: 
 | `python src/ops_v1/run_local.py ridge energy L2` (also `L0`, `L1`, and `peak`) | some minutes each |
 | `python src/ops_v1/run_local.py gbm energy L2` (also `L0`, `L1`, and `peak`) | 20 to 60 minutes each |
 | `python src/ops_v1/run_local.py ets energy L0` (also `peak`) | about 50 minutes each |
-| `python src/ops_v1/run_local.py gru energy L2` (also `L0`) | about 2 hours each |
+| `python src/ops_v1/run_local.py gru energy L2` (also `L0`, `L1`, and `peak L2`) | about 2 hours each |
 | `python src/ops_v1/run_local.py naive energy L0` (also `peak`) | seconds |
+| `python src/ops_v1/run_local.py vanilla energy L2` (also `peak`): benchmark regression without recent demand | seconds |
 | Foundation models: run the notebook made by `build_kaggle_notebook.py` on Kaggle with two GPUs, with `fm_inputs.npz` from `make_fm_inputs.py` as input; then `python src/ops_v1/fm_effects.py FOLDER_WITH_THE_GPU_FILES` | some hours on Kaggle |
 
-Every run writes `results/ops_v1/pred/TARGET_MODEL_LEVEL.npz` with log forecasts in the order origin, series, horizon.
+Every run writes `results/ops_v1/pred/TARGET_MODEL_LEVEL.npz` with log forecasts in the order origin, series, horizon. If the variable `KEEP_PARTS` names a folder,
+the long runs (`gru`, `explore.py gbm` and `gbmfc`, `long_history.py gbm`) store every finished part there and go on from it after an interruption.
 
 ## 3. Results
 
@@ -39,6 +41,7 @@ Every run writes `results/ops_v1/pred/TARGET_MODEL_LEVEL.npz` with log forecasts
 | `python src/ops_v1/secondary.py` | all other tables (`s_*.csv`) |
 | `python src/ops_v1/explore.py weather`, `shifts`, `gbm`, `gbmfc`, `analyse` | the exploratory comparisons (`x_*.csv`) |
 | `python src/ops_v1/level3.py fetch`, `build`, `ridge`, `gbm`, `fm FOLDER` | rain, humidity and sunshine from 2024 |
+| `python src/ops_v1/long_history.py fetch`, `build`, `check`, `ridge`, `gbm`, `fm`, `analyse` | the same models with demand from 2013 on (exploratory) |
 | `python src/ops_v1/check_numbers.py` | computes the main numbers a second time with separate code and compares |
 | `python src/ops_v1/live.py write` | the forecast for the next 14 days |
 | `python src/ops_v1/live.py score ENERGY.csv PEAK.csv` | compares that forecast with values published later |
