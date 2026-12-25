@@ -170,21 +170,22 @@ SHOWN = [("naive L0", "seasonal naive", ":", "o"), ("ets L0", "ETS", "--", "s"),
 
 
 def fig4_accuracy():
-    fig, axs = plt.subplots(2, 2, figsize=(7.0, 5.0), sharex=True, layout="constrained")
-    spec = [("energy_mase_areas", "Energy, mean of 34 areas", "Scaled error (MASE)"), ("energy_mape_india", "Energy, India", "Absolute error (%)"),
-            ("peak_mase_areas", "Peak demand, mean of 34 areas", "Scaled error (MASE)"), ("peak_mape_india", "Peak demand, India", "Absolute error (%)")]
-    for ax, (t, title, yl), l in zip(axs.flat, spec, "abcd"):
+    fig, axs = plt.subplots(2, 2, figsize=(7.0, 4.9), sharex=True, layout="constrained", height_ratios=[1.15, 1])
+    for k, (t, title, yl) in enumerate((("energy_mase_areas", "Mean of 34 areas", "Scaled error (MASE)"), ("energy_mape_india", "India", "Absolute error (%)"))):
         d = pd.read_csv(TAB / f"{t}.csv", index_col=0)
+        ax, bx = axs[0, k], axs[1, k]
         for key, name, ls, mk in SHOWN:
-            if key not in d.index:
-                continue
             main = name == "combination"
-            ax.plot(HS, d.loc[key].to_numpy(), ls=ls, marker=mk, ms=3.6 if main else 2.8, lw=2.0 if main else 1.1, color=MODEL[name], label=name, zorder=5 if main else 3)
-        ax.axvline(2, color=ORANGE, lw=.8, ls=(0, (2, 2)), zorder=0)
+            st = dict(ls=ls, marker=mk, ms=3.6 if main else 2.8, lw=2.0 if main else 1.1, color=MODEL[name], label=name, zorder=5 if main else 3)
+            ax.plot(HS, d.loc[key].to_numpy(), **st)
+            if key.endswith("L2") and not main:                       # the single models lie close together: their distance to the combination
+                bx.plot(HS, 100 * (d.loc[key] / d.loc["combination L2"] - 1).to_numpy(), **st)
+        bx.axhline(0, color=INK, lw=2.0)
+        for x in (ax, bx):
+            x.axvline(2, color=ORANGE, lw=.8, ls=(0, (2, 2)), zorder=0); x.grid(axis="y", color=LIGHT, lw=.5); x.set_axisbelow(True)
         ax.set_title(title); ax.set_ylabel(yl); ax.set_ylim(0, None); ax.set_xlim(.5, 14.5); ax.set_xticks([1, 2, 4, 6, 8, 10, 12, 14])
-        ax.grid(axis="y", color=LIGHT, lw=.5); ax.set_axisbelow(True); letter(ax, l, -.13)
-    for ax in axs[1]:
-        ax.set_xlabel("Horizon (days)")
+        bx.set_title(f"{title}: single models"); bx.set_ylabel("Error above the\ncombination (%)"); bx.set_xlabel("Horizon (days)"); bx.set_ylim(-1 if k == 0 else -2, None)
+        letter(ax, "ab"[k], -.13); letter(bx, "cd"[k], -.13)
     h, lab = axs[0, 0].get_legend_handles_labels()
     fig.legend(h, lab, loc="outside lower center", ncols=7, columnspacing=1.2, handlelength=2.2)
     return fig
@@ -204,7 +205,7 @@ def fig5_weather():
         ax.set_title(title); ax.set_ylabel("Scaled error (MASE)" if s == "areas" else "Absolute error (%)"); ax.set_xticks([1, 2, 4, 6, 8, 10, 12, 14]); ax.set_ylim(0, None); ax.set_xlim(1, 14)
         ax.grid(axis="y", color=LIGHT, lw=.5); ax.set_axisbelow(True); letter(ax, "ab"[k], -.16)
         if k:
-            ax.set_xlabel("Horizon (days)"); ax.legend(loc="lower right", fontsize=7.2, handlelength=2.0, labelspacing=.35)
+            ax.set_xlabel("Horizon (days)"); ax.legend(loc="lower right", fontsize=7, handlelength=2.0, labelspacing=.25, borderaxespad=.1)
     ax = fig.add_subplot(gs[:, 1])
     a, b = pd.read_csv(TAB / "s_states_energy_h2.csv", index_col=0), pd.read_csv(TAB / "s_states_energy_h7.csv", index_col=0)
     a, b = a.iloc[:34], b.iloc[:34]
@@ -283,7 +284,7 @@ def fig7_foundation():
             r = e[(e.model == m) & (e.period == p)].iloc[0]
             ax.plot([r["LightGBM low"], r["LightGBM high"]], [-k, -k], color=col[m], lw=1.3); ax.scatter(r["vs LightGBM %"], -k, s=26, facecolor=fc, edgecolor=col[m], marker=mk[m], zorder=3, lw=1.1)
             tk.append((-k, f"{p} ({r.days} days)")); k += 1
-        ax.text(1.0, -(k - 1.5), MODELNAME[m], transform=ax.get_yaxis_transform(), ha="right", va="center", fontsize=7.5, color=GREY)
+        ax.text(.02, -(k - 1.5), MODELNAME[m], transform=ax.get_yaxis_transform(), ha="left", va="center", fontsize=7.5, color=GREY)
         k += .6
     ax.axvline(0, color=INK, lw=1.1, ls="--"); ax.set_yticks([t[0] for t in tk], [t[1] for t in tk]); ax.set_title("Before and after the last\npossible training day"); ax.set_xlabel("Error against LightGBM (%)")
     ax.grid(axis="x", color=LIGHT, lw=.5); ax.set_axisbelow(True); letter(ax, "c", -.5)
