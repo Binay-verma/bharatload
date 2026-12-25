@@ -357,3 +357,14 @@ def fig10_live():
     fig.legend(handles=[Line2D([], [], color=INK, marker="o", ms=3, lw=1, label="published"), Line2D([], [], color=BLUE, marker="o", ms=3, lw=1.4, label="forecast"), Rectangle((0, 0), 1, 1, fc="#9CC3E0", label="80 % range")],
                loc="outside lower center", ncols=3)
     return fig
+
+
+ALL = ["fig1_timing", "fig2_system", "fig3_effects", "fig4_accuracy", "fig5_weather", "fig6_festivals", "fig7_foundation", "fig8_ranges", "fig9_operator", "fig10_live"]
+
+
+if __name__ == "__main__":                 # python figures.py [NAME ...]   draws and saves the figures as PNG and PDF
+    import sys
+    set_style()
+    for n in sys.argv[1:] or ALL:
+        save(globals()[n](), n)
+        print(n)

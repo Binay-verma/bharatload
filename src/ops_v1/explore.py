@@ -5,9 +5,11 @@ python explore.py weather        a second weather model: data/ops_v1/weather_ecm
 python explore.py shifts         ridge and foundation models with these inputs (only the effects of the target days change)
 python explore.py gbm            LightGBM with the three weather inputs, quarters from July 2024
 python explore.py gbmfc          LightGBM trained on archived temperature forecasts where they exist (from June 2021)
+python explore.py analyse        tables x_weather_models, x_trained_on_forecasts, x_ranges_by_season
 """
 import sys
 import time
+import warnings
 
 import numpy as np
 import pandas as pd
@@ -121,5 +123,88 @@ def gbmfc():
     _quarters(C, R.origins(C), R.FIRST, train, {"gbm-trainfc": lambda h: C.temps("forecast", h)}, "trained on forecasts")
 
 
+def seasonal_deciles(F, P, recent=60, half=45, least=60):
+    """Deciles of the own log errors from the last 60 known days together with the 91 days around the same date one year before."""
+    import analysis as A
+    O, S, HH = P.shape
+    r = (np.log(F.Y) - P).astype(np.float32)
+    out = np.full((O, S, HH, 9), np.nan, np.float32)
+    off = 364 + half + 20
+    pad = np.full((off, S), np.nan, np.float32)
+    i = np.arange(O)
+    for k in range(HH):
+        h = k + 1
+        x = np.concatenate([pad, r[:, :, k]])
+        a = np.lib.stride_tricks.sliding_window_view(x, recent, axis=0)[off + i - h - recent + 1]              # rows i-h-59 .. i-h
+        b = np.lib.stride_tricks.sliding_window_view(x, 2 * half + 1, axis=0)[off + i - 364 - half]            # rows i-409 .. i-319
+        v = np.concatenate([a, b], -1)
+        n = np.isfinite(v).sum(-1)
+        with np.errstate(all="ignore"), warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            q = np.nanquantile(v, A.LEVELS, axis=-1)
+        out[:, :, k] = np.where((n >= least)[..., None], np.moveaxis(q, 0, -1), np.nan)
+    return out
+
+
+def put(rows, name):
+    d = pd.DataFrame(rows)
+    d.to_csv(core.RESULTS / f"tables/{name}.csv", index=False)
+    print(f"-- {name}"); print(d.round(3).to_string(max_rows=60))
+
+
+def analyse():
+    import analysis as A
+    import combine as K
+    import secondary as S
+    C, F = S.frame("energy")
+    org = R.origins(C)
+    mean = lambda d: np.mean([d[m] for m in ("ridge", "LightGBM", "FM")], axis=0)
+    base = {"ridge": K.load("energy", "ridge", "L2"), "LightGBM": K.load("energy", "gbm", "L2"), "FM": K.fm("energy", "L2")}
+    # 1. a second weather model: 23 areas, target days from 15 July 2024 (every horizon then has its origin in the scored period)
+    f = {k: np.load(core.DATA / f"weather_{k}.npz")["fc"] for k in ("mean", "ecmwf")}
+    big = [C.names.index(a) for a, on in zip(np.load(core.DATA / "weather_mean.npz")["areas"], (np.abs(f["mean"] - f["ecmwf"]) > 1e-6).any((0, 1))) if on]
+    L = A.Frame(C, org, first="2024-07-15")
+    P = {}
+    for k in ("gfs", "ecmwf", "both"):
+        sh = 0 if k == "gfs" else K.load("energy", f"shift-{k}", "L2")
+        P[k] = {"ridge": base["ridge"] + sh, "FM": base["FM"] + sh, "LightGBM": K.load("energy", f"gbm-{k}", "L2")}
+        P[k]["combination"] = mean(P[k])
+    rows = []
+    for m in ("ridge", "LightGBM", "FM", "combination"):
+        for h in (1, 2, 3, 5, 7):
+            for s, tag in ((big, "areas"), ([39], "India")):
+                r = dict(model=m, horizon=h, series=tag, n_areas=len(s))
+                for k in P:
+                    r[f"MASE {k}"] = np.nanmean(L.scaled(P[k][m])[:, s, h - 1])
+                    r[f"MAPE {k}"] = np.nanmean(L.pct(P[k][m])[:, s, h - 1])
+                for k in ("ecmwf", "both"):
+                    r[f"{k} %"], r[f"{k} low"], r[f"{k} high"] = A.rel_ci(L, P[k][m], P["gfs"][m], h, series=s, draws=2000)
+                r["days"] = int(np.isfinite(L.scaled(P["both"][m])[:, 39, h - 1]).sum())
+                rows.append(r)
+    put(rows, "x_weather_models")
+    # 2. LightGBM trained on the forecasts that it will get, alone and inside the combination
+    new = K.load("energy", "gbm-trainfc", "L2")
+    pairs = {"LightGBM": (new, base["LightGBM"]), "combination": (mean({**base, "LightGBM": new}), mean(base))}
+    rows = []
+    for m, (a, b) in pairs.items():
+        for h in R.HS:
+            for s, tag in ((S.AREAS, "areas"), (S.INDIA, "India")):
+                c, lo, hi = A.rel_ci(F, a, b, h, series=s, draws=2000)
+                rows.append(dict(model=m, horizon=h, series=tag, measured=np.nanmean(F.scaled(b)[:, s, h - 1]), forecast=np.nanmean(F.scaled(a)[:, s, h - 1]), change=c, low=lo, high=hi))
+    put(rows, "x_trained_on_forecasts")
+    # 3. ranges that follow the season
+    p = mean(base)
+    Q = {"last 365 days": p[..., None] + A.error_deciles(F, p), "season": p[..., None] + seasonal_deciles(F, p)}
+    rows = []
+    for name, q in Q.items():
+        cv, cr = A.coverage(F, q), A.crps(F, q)
+        for h in (1, 2, 7, 14):
+            when = pd.DatetimeIndex(F.date[:, h - 1]).month.map(S.SEASON)
+            for g in ["all", *sorted(set(when))]:
+                on = np.ones(len(when), bool) if g == "all" else np.asarray(when == g)
+                rows.append(dict(ranges=name, horizon=h, season=g, coverage=np.nanmean(cv[on][:, S.AREAS, h - 1]), coverage_india=np.nanmean(cv[on][:, 39, h - 1]), score=np.nanmean(cr[on][:, S.AREAS, h - 1])))
+    put(rows, "x_ranges_by_season")
+
+
 if __name__ == "__main__":
-    {"weather": weather, "shifts": shifts, "gbm": gbm, "gbmfc": gbmfc}[sys.argv[1]]()
+    {"weather": weather, "shifts": shifts, "gbm": gbm, "gbmfc": gbmfc, "analyse": analyse}[sys.argv[1]]()

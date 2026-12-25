@@ -1,0 +1,55 @@
+# How the forecasting study is run, step by step
+
+All commands start in the main folder of the repository. First set the search path once:
+
+    export PYTHONPATH=src/ops_v1 OMP_NUM_THREADS=1 THREADS=1
+
+The seven tests, the models and all settings are in `PROTOCOL.md` (not edited after it was committed). Later changes are in
+`PROTOCOL_CHANGES.md`, everything tried before in `DEVELOPMENT.md`.
+
+## 1. Data
+
+| Command | What it does | Result |
+|---|---|---|
+| `python src/ops_v1/build_panel.py FILE` | reads the daily reports, compares three compilations, repairs and marks values. `FILE` is Robbie Andrew's compilation; it only decides between two values and is not part of this repository | `data/ops_v1/energy_*.csv`, `peak_*.csv`, `quality_log.csv` |
+| `python src/ops_v1/festivals.py` | dates of 26 festivals and the 53 yes-or-no variables | `festival_*.csv` |
+| `python src/ops_v1/weather_build.py` | measured temperature and corrected temperature forecasts | `weather_mean.npz` |
+| `python src/ops_v1/test_no_future.py` | replaces everything after a forecast day by random numbers and checks that the forecast of that day does not change | prints "ok" |
+
+The results of these steps are already in the repository. Sources and licences: `data/ops_v1/source/SOURCES.json`.
+
+## 2. Forecasts
+
+| Command | Time on two processor cores |
+|---|---|
+| `python src/ops_v1/run_local.py ridge energy L2` (also `L0`, `L1`, and `peak`) | some minutes each |
+| `python src/ops_v1/run_local.py gbm energy L2` (also `L0`, `L1`, and `peak`) | 20 to 60 minutes each |
+| `python src/ops_v1/run_local.py ets energy L0` (also `peak`) | about 50 minutes each |
+| `python src/ops_v1/run_local.py gru energy L2` (also `L0`) | about 2 hours each |
+| `python src/ops_v1/run_local.py naive energy L0` (also `peak`) | seconds |
+| Foundation models: run the notebook made by `build_kaggle_notebook.py` on Kaggle with two GPUs, with `fm_inputs.npz` from `make_fm_inputs.py` as input; then `python src/ops_v1/fm_effects.py FOLDER_WITH_THE_GPU_FILES` | some hours on Kaggle |
+
+Every run writes `results/ops_v1/pred/TARGET_MODEL_LEVEL.npz` with log forecasts in the order origin, series, horizon.
+
+## 3. Results
+
+| Command | What it writes |
+|---|---|
+| `python src/ops_v1/primary.py` | the seven tests and the accuracy tables |
+| `python src/ops_v1/secondary.py` | all other tables (`s_*.csv`) |
+| `python src/ops_v1/explore.py weather`, `shifts`, `gbm`, `gbmfc`, `analyse` | the exploratory comparisons (`x_*.csv`) |
+| `python src/ops_v1/level3.py fetch`, `build`, `ridge`, `gbm`, `fm FOLDER` | rain, humidity and sunshine from 2024 |
+| `python src/ops_v1/check_numbers.py` | computes the main numbers a second time with separate code and compares |
+| `python src/ops_v1/live.py write` | the forecast for the next 14 days |
+| `python src/ops_v1/live.py score ENERGY.csv PEAK.csv` | compares that forecast with values published later |
+| `python src/ops_v1/figures.py` | the figures |
+| `python src/ops_v1/paper.py` | paper and supplement as Word, PDF and LaTeX. Every number in the text is read from the tables; `numbers_used.csv` lists them |
+
+## 4. Words used in the file names
+
+- `L0` demand and calendar only, `L1` with festivals, `L2` with temperature forecasts, `L2star` with the measured temperature of the
+  target day (not possible in real use), `L3` with rain, humidity and sunshine.
+- `ridge-typed`, `ridge-pooled`: the ridge model with only one way to code the festivals (one variable per festival, or one
+  public-holiday variable). The plain `ridge` uses both.
+- `chronos2`, `timesfm3`, `chronos3s`, `chronos3b`, `chronos3l`: foundation models. `FM` in the tables is the mean of the first three.
+- `origin`: the last day whose demand is known. Horizon 1 is the day after it, horizon 2 the day-ahead forecast.

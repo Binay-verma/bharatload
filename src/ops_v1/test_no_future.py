@@ -51,6 +51,15 @@ def gbm_at(C, t, hs):
     return m.predict(te[cols].to_numpy(np.float32)) + te["_L"].to_numpy()
 
 
+def fm_input_at(C, t, level):
+    """What a foundation model sees at origin t (730 days without the stage-1 effects) and the effects put back for the target days."""
+    from fm_effects import target_effects
+    from make_fm_inputs import CTX, adjusted
+    window = adjusted(C, np.array([t]), level)[0][:CTX]
+    back = target_effects(C, np.array([t]), level, modes=["forecast"] if level == "L2" else [None])
+    return window, back["forecast" if level == "L2" else None]
+
+
 def weather_correction():
     """Changing the observed temperature after day t must leave every corrected forecast issued at t unchanged."""
     idx, obs, normal, raw, fc, pts, c = wb.build()
@@ -86,7 +95,10 @@ if __name__ == "__main__":
             for level in ("L0", "L1", "L2"):
                 a, b = ridge_at(C, t, level, hs), ridge_at(D, t, level, hs)
                 assert np.allclose(a, b, atol=1e-9), (target, d, level, np.abs(a - b).max())
+            for level in ("L1", "L2"):
+                for a, b in zip(fm_input_at(C, t, level), fm_input_at(D, t, level)):
+                    assert np.isfinite(a).all() and np.allclose(a, b, atol=1e-9), ("foundation model input", target, d, level, np.abs(a - b).max())
             if target == "energy":
                 a, b = gbm_at(C, t, hs), gbm_at(D, t, hs)
                 assert np.allclose(a, b, atol=1e-9), ("gbm", d, np.abs(a - b).max())
-            print(target, d, "ridge L0 L1 L2" + (" and LightGBM L2" if target == "energy" else "") + ": ok", flush=True)
+            print(target, d, "ridge L0 L1 L2, foundation-model inputs L1 L2" + (", LightGBM L2" if target == "energy" else "") + ": ok", flush=True)
