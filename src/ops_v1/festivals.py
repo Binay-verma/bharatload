@@ -74,7 +74,7 @@ def main_dates():
                 # an Islamic festival can fall twice in one calendar year; keep both when far apart
                 dates += [l[0]] + [b for a, b in zip(l, l[1:]) if (b - a).days > 20]
         for d in sorted(set(dates)):
-            out.append(dict(family=fam, date=d, source="fixed date" if isinstance(key, str) and key[2:3] == "-" else "holidays library"))
+            out.append(dict(family=fam, date=d, source="fixed date" if isinstance(key, str) and len(key) == 5 and key[2] == "-" else "holidays library"))
     return pd.DataFrame(out)
 
 

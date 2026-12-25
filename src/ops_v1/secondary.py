@@ -304,9 +304,77 @@ def volume():
     write(d, "volume", False)
 
 
+def temperature():
+    """Error of the archived temperature forecasts by lead, raw and corrected, against the seasonal normal."""
+    z = np.load(core.DATA / "weather_mean.npz")
+    d = pd.DatetimeIndex(z["dates"].astype("datetime64[D]"))
+    obs = z["obs"]
+    rmse = lambda x, on: float(np.sqrt(np.nanmean((x[on] - obs[on]) ** 2)))
+    rows = []
+    for tag, a, b in (("development", "2021-07-01", "2022-12-31"), ("test", "2023-01-01", "2026-12-24")):
+        on = np.asarray((d >= a) & (d <= b))
+        cut = np.nanquantile(obs[on], .95, axis=0)
+        for l in range(1, core.H + 1):
+            e = z["fc"][l - 1][on] - obs[on]
+            rows.append(dict(period=tag, lead=l, raw=rmse(z["raw"][min(l, 7) - 1], on) if l <= 7 else np.nan, corrected=rmse(z["fc"][l - 1], on), normal=rmse(z["normal"], on),
+                             bias=float(np.nanmean(e)), bias_hot_days=float(np.nanmean(np.where(obs[on] >= cut, e, np.nan)))))
+    write(pd.DataFrame(rows), "temperature_forecast", False)
+
+
+def effects():
+    """What stage 1 has learnt by the last origin: response to temperature and effect of every festival variable, in per cent of the demand."""
+    C, F = frame("energy")
+    eff = R.make_effects(C, "L2")
+    b = eff.fit(C.n - 1)
+    nf, k = eff.nf, eff.nw // 3
+    grid = np.arange(0, 41, .5)
+    obs = C.obs[core.ALL34].loc["2019":].to_numpy(float)
+    rows = []
+    for j, s in enumerate(core.ALL34):
+        w = b[s][nf + eff.np_:]
+        g = core.hinge_basis(grid, C.W.knots[s].to_numpy()) @ (w[:k] + w[k:2 * k] + w[2 * k:])          # the same temperature on all four days
+        lo, hi = np.nanquantile(obs[:, j], [.01, .99])
+        on = (grid >= lo) & (grid <= hi)
+        rows += [dict(area=s, temperature=t, effect=v) for t, v in zip(grid[on], 100 * (np.exp(g[on] - g[on].min()) - 1))]
+    write(pd.DataFrame(rows), "effects_temperature", False)
+    cols, rows = list(C.typed_df.columns), []
+    past = np.arange(C.n) >= C.idx.get_loc(pd.Timestamp("2019-01-01"))
+    for j, f in enumerate(cols):
+        on = (C.typed[:C.n, j] > 0) & past
+        for s in C.names:
+            share = float(np.nanmean(C.pooled[s][:C.n][on]))                                                # part of these days that is a public holiday there
+            rows.append(dict(variable=f, area=s, effect=100 * (np.exp(b[s][j] + share * b[s][nf]) - 1), holiday_share=share))
+    d = pd.DataFrame(rows)
+    write(d, "effects_festivals", False)
+
+
+def weights():
+    """Equal weights against weights fitted on the last 365 days (non-negative, sum one, per series and horizon, every 28 days)."""
+    C, F = frame("energy")
+    M = [K.load("energy", "ridge", "L2"), K.load("energy", "gbm", "L2"), K.fm("energy", "L2")]
+    X = np.stack(M, -1); y = np.log(F.Y); eq = X.mean(-1); fit = np.full_like(eq, np.nan)
+    grid = np.array([(i, j, 20 - i - j) for i in range(21) for j in range(21 - i)]) / 20                    # all weights in steps of 5 %
+    for a in range(0, len(X), 28):
+        for k in range(core.H):
+            hi = a - (k + 1)
+            if hi < 150:
+                continue
+            r = slice(max(0, hi - 364), hi + 1)
+            e = X[r, :, k] - y[r, :, k][..., None]                                                         # days, series, member
+            loss = np.nanmean(np.abs(np.einsum("dsm,gm->dsg", e, grid)), 0)
+            w = grid[loss.argmin(1)]
+            fit[a:a + 28, :, k] = np.einsum("dsm,sm->ds", X[a:a + 28, :, k], w)
+    rows = []
+    for h in R.HS:
+        for s, tag in ((AREAS, "areas"), (INDIA, "India")):
+            c, lo, hi = A.rel_ci(F, fit, eq, h, series=s, draws=2000)
+            rows.append(dict(horizon=h, series=tag, equal=np.nanmean(F.scaled(eq)[:, s, h - 1]), fitted=np.nanmean(F.scaled(fit)[:, s, h - 1]), change=c, low=lo, high=hi))
+    write(pd.DataFrame(rows), "weights", False)
+
+
 ALL = dict(weather=weather, weather_peak=lambda: weather("peak"), states=states, states_peak=lambda: states("peak"), periods=periods, periods_peak=lambda: periods("peak"),
            hot=hot, festivals=festivals, encodings=encodings, foundation=foundation, ranges=ranges, ranges_peak=lambda: ranges("peak"), reconciled=reconciled,
-           operator=operator, volume=volume)
+           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights)
 
 if __name__ == "__main__":
     for n in (sys.argv[1:] or ALL):

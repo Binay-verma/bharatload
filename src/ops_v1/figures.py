@@ -51,7 +51,7 @@ def fig1_timing():
         lab = "t" if d == 0 else (f"t−{-d}" if d < 0 else f"t+{d}")
         ax.text(d, 2.86, lab, ha="center", va="center", fontsize=7.5, zorder=4)
         if d >= 1:
-            ax.text(d, 2.36, str(d), ha="center", va="center", fontsize=7.5, color=BLUE if d == 2 else GREY, fontweight="bold" if d == 2 else "normal")
+            ax.text(d, 2.36, str(d), ha="center", va="center", fontsize=7.5, color=ORANGE if d == 2 else GREY, fontweight="bold" if d == 2 else "normal")
     ax.add_patch(Rectangle((1.5, 2.55), 1, .62, fc="#FCE9DC", ec=ORANGE, lw=1.4, zorder=3))
     ax.text(-4.55, 2.86, "Day", ha="left", va="center", fontsize=8)
     ax.text(-4.55, 2.36, "Horizon", ha="left", va="center", fontsize=8, color=GREY)
@@ -67,7 +67,7 @@ def fig1_timing():
     bar(1.46, 1, 14, "#EEF1F4", "to be forecast", tc=INK)
     ax.text(-4.55, 1.02, "Temperature", ha="left", va="center", fontsize=8)
     bar(.83, -2, 0, "#5B6B7B", "measured")
-    bar(.83, 1, 7, BLUE, "archived forecasts, lead 1 to 7 days")
+    bar(.83, 1, 7, BLUE, "archived forecasts, 1 to 7 days old")
     bar(.83, 8, 14, "#8FB4D3", "7-day forecast, fading to normal", tc=INK)
     ax.text(-4.55, .39, "Festivals", ha="left", va="center", fontsize=8)
     bar(.20, -2, 14, "#CBB9DB", "calendar, known in advance", tc=INK)
@@ -126,6 +126,35 @@ def fig2_system():
         arrow(ax, (9.75, y), (10.75, t))
     ax.text(10.75, 6.42, "For ridge and the foundation models the\neffects of the target days are put back", ha="left", va="top", fontsize=7.2, color=GREY, linespacing=1.15)
     arrow(ax, (12.42, 3.4), (12.42, 2.5))
+    return fig
+
+
+# ------------------------------------------------------------------ what stage 1 learns
+def fig_effects():
+    fig = plt.figure(figsize=(7.0, 4.6), layout="constrained"); gs = fig.add_gridspec(1, 2, width_ratios=[1, 1.75])
+    t, f = table("s_effects_temperature"), table("s_effects_festivals")
+    ax = fig.add_subplot(gs[0])
+    for a, c, ls in (("UP", ORANGE, "-"), ("Delhi", INK, "--"), ("West Bengal", GREEN, "-."), ("Gujarat", PURPLE, "-"), ("Tamil Nadu", BLUE, (0, (5, 1.2))), ("J&K(UT) & Ladakh(UT)", GREY, ":")):
+        g = t[t.area == a]
+        ax.plot(g.temperature, g.effect, color=c, ls=ls, lw=1.6, label={"J&K(UT) & Ladakh(UT)": "Jammu & Kashmir"}.get(a, SHORT.get(a, a)))
+    ax.legend(loc="upper left", bbox_to_anchor=(0, .97), fontsize=7.5, handlelength=2.3, borderaxespad=0)
+    ax.set_xlim(5, 40); ax.set_ylim(-2, 102); ax.set_xticks([10, 20, 30, 40]); ax.set_xlabel("Daily mean temperature (°C)"); ax.set_ylabel("Energy above the lowest point (%)")
+    ax.set_title("Temperature"); ax.grid(axis="y", color=LIGHT, lw=.5); ax.set_axisbelow(True); letter(ax, "a", -.24)
+    bx = fig.add_subplot(gs[1])
+    cols = [("republic_day", "Republic Day"), ("holi", "Holi"), ("holi+1", "Holi + 1"), ("may_day", "May Day"), ("independence_day", "Independence Day"), ("raksha_bandhan", "Raksha Bandhan"), ("gandhi_jayanti", "Gandhi Jayanti"),
+            ("dussehra", "Dussehra"), ("diwali", "Diwali"), ("diwali+1", "Diwali + 1"), ("diwali+2", "Diwali + 2"), ("sankranti+1", "Pongal + 1"), ("onam", "Onam"), ("eid_fitr", "Eid al-Fitr")]
+    rows = ["Punjab", "Haryana", "Delhi", "Rajasthan", "UP", "MP", "Gujarat", "Maharashtra", "Telangana", "Andhra Pradesh", "Karnataka", "Kerala", "Tamil Nadu", "Bihar", "West Bengal", "Odisha", "Assam", "India"]
+    m = f.pivot(index="area", columns="variable", values="effect").loc[rows, [c for c, _ in cols]].to_numpy()
+    im = bx.imshow(m, cmap="PuOr", vmin=-30, vmax=30, aspect="auto")
+    for i in range(m.shape[0]):
+        for j in range(m.shape[1]):
+            v = round(m[i, j]); bx.text(j, i, "0" if v == 0 else f"{v:+d}".replace("-", "\u2212"), ha="center", va="center", fontsize=6.8, color="white" if abs(m[i, j]) > 19 else INK)
+    bx.set_xticks(range(len(cols)), [n for _, n in cols], rotation=55, ha="right", rotation_mode="anchor"); bx.set_yticks(range(len(rows)), [SHORT.get(r, r) for r in rows]); bx.tick_params(length=0)
+    bx.axhline(16.5, color=INK, lw=.8)
+    for k in ("left", "bottom"):
+        bx.spines[k].set_visible(False)
+    bx.set_title("Festivals and national days: change of energy (%)"); letter(bx, "b", -.29)
+    cb = fig.colorbar(im, ax=bx, fraction=.035, pad=.02, ticks=[-30, -15, 0, 15, 30]); cb.outline.set_visible(False); cb.ax.tick_params(labelsize=7.5)
     return fig
 
 
