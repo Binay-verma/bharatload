@@ -120,16 +120,24 @@ def error_deciles(F, P, window=365, least=150):
     """Deciles of the forecast's own log errors for the same series and horizon, known at each origin.
     Returns [origin, series, horizon, 9] to be added to P."""
     O, S, HH = P.shape
-    r = np.log(F.Y) - P
+    r = (np.log(F.Y) - P).astype(np.float32)
     out = np.full((O, S, HH, 9), np.nan, np.float32)
+    pad = np.full((window, S), np.nan, np.float32)
     for k in range(HH):
-        h = k + 1
-        for i in range(O):
-            hi = i - h                                 # origin i knows the outcome of forecasts made up to i - h
-            lo = max(0, hi - window + 1)
-            if hi - lo + 1 >= least:
-                with np.errstate(all="ignore"):
-                    out[i, :, k] = np.nanquantile(r[lo:hi + 1, :, k], LEVELS, axis=0).T
+        h = k + 1                                      # origin i knows the outcome of forecasts made up to i - h
+        x = np.concatenate([pad, r[:, :, k]])          # window for origin i: rows i - h - window + 1 .. i - h of r
+        first = max(h + least - 1, 0)
+        if first >= O:
+            continue
+        w = np.lib.stride_tricks.sliding_window_view(x, window, axis=0)      # [start, series, window]
+        i = np.arange(first, O)
+        v = np.sort(w[i - h + 1], axis=-1)             # NaN goes to the end
+        n = np.isfinite(v).sum(-1)
+        for q, l in enumerate(LEVELS):                 # linear interpolation, as np.nanquantile does
+            pos = np.maximum(n - 1, 0) * l
+            lo = np.floor(pos).astype(int); hi = np.minimum(lo + 1, np.maximum(n - 1, 0))
+            a, b = np.take_along_axis(v, lo[..., None], -1)[..., 0], np.take_along_axis(v, hi[..., None], -1)[..., 0]
+            out[i, :, k, q] = np.where(n > 0, a + (b - a) * (pos - lo), np.nan)
     return out
 
 

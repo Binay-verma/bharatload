@@ -222,6 +222,14 @@ def ranges(target="energy"):
             rows.append(dict(arm=k, horizon=h, coverage=np.nanmean(cv[:, AREAS, h - 1]), crps=np.nanmean(cr[:, AREAS, h - 1]), width=np.nanmean(w[:, AREAS, h - 1]),
                              coverage_india=np.nanmean(cv[:, 39, h - 1]), crps_india=np.nanmean(cr[:, 39, h - 1])))
         if k == "combination L2":
+            ex = []
+            for h in (2, 7):
+                dt = dates(F, h)
+                for a in ("India", "UP", "Tamil Nadu", "Delhi"):
+                    j = C.names.index(a)
+                    ex.append(pd.DataFrame(dict(area=a, horizon=h, date=dt, actual=F.Y[:, j, h - 1], forecast=np.exp(K.combination(target, "L2")[:, j, h - 1]),
+                                                low=np.exp(Q[:, j, h - 1, 0]), high=np.exp(Q[:, j, h - 1, 8])))[F.test[:, h - 1]])
+            pd.concat(ex).to_csv(OUT / f"s_example_{target}.csv", index=False)
             bya = {f"h{h}": np.nanmean(cv[:, :, h - 1], 0) for h in (1, 2, 7, 14)}
             for h in (2, 7, 14):
                 ss = dates(F, h).month.map(SEASON)

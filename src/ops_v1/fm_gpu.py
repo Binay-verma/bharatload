@@ -223,14 +223,16 @@ def tuned_job(I, arm, k, device, src, bs, setting):
 def main(inputs, outdir, shard, nshards, limit=None):
     import torch
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    if os.environ.get("THREADS"):
+        torch.set_num_threads(int(os.environ["THREADS"]))
     I = Inputs(inputs)
     if limit:
         I.org = I.org[:limit]; I.z["temp_fc"] = I.z["temp_fc"][:limit]
     os.makedirs(outdir, exist_ok=True)
     log, model, have = [], None, None
-    only = [x for x in os.environ.get("ONLY", "").split(",") if x]          # for tests: run only jobs whose name contains one of these
+    only = [x for x in os.environ.get("ONLY", "").split(",") if x]          # run only jobs whose name contains one of these ("=name": exactly)
     for n, (name, target, arm, keep) in enumerate(JOBS):
-        if n % nshards != shard or (only and not any(x in f"{target}_{name}_{arm}" for x in only)):
+        if n % nshards != shard or (only and not any(f"{target}_{name}_{arm}" == x[1:] if x[0] == "=" else x in f"{target}_{name}_{arm}" for x in only)):
             continue
         f_out = os.path.join(outdir, f"{target}_{name}_{arm}.npz")
         if os.path.exists(f_out):

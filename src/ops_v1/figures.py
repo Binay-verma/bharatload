@@ -88,3 +88,242 @@ def fig1_timing():
         tx.text(8.55, y, w, ha="center", va="center", fontsize=8, color=INK if w != "–" else GREY)
     tx.plot([0, 10], [0.03, 0.03], color=INK, lw=.7)
     return fig
+
+
+# ------------------------------------------------------------------ system diagram
+def box(ax, x, y, w, h, title, lines, fc, ec=INK, tc=INK):
+    ax.add_patch(Rectangle((x, y), w, h, fc=fc, ec=ec, lw=.9, zorder=2))
+    ax.text(x + w / 2, y + h - .15, title, ha="center", va="top", fontsize=8, fontweight="bold", color=tc, zorder=3)
+    ax.text(x + w / 2, y + (h - .42) / 2 + .02, "\n".join(lines), ha="center", va="center", fontsize=7.2, color=tc, linespacing=1.2, zorder=3)
+
+
+def arrow(ax, a, b, **kw):
+    ax.annotate("", xy=b, xytext=a, arrowprops=dict(arrowstyle="-|>", color=INK, lw=.9, shrinkA=0, shrinkB=2, **kw), zorder=1)
+
+
+def fig2_system():
+    fig = plt.figure(figsize=(6.95, 3.3))
+    ax = fig.add_axes([0, 0, 1, 1]); ax.set_xlim(0, 14.2); ax.set_ylim(0, 6.7); ax.axis("off")
+    inp, st, md, out = "#EEF1F4", "#E4DBEE", "#DCE8F2", "#FCE9DC"
+    box(ax, .1, 4.75, 2.5, 1.75, "Demand", ["34 areas, 5 regions,", "India; energy and peak", "from 2018"], inp)
+    box(ax, .1, 2.5, 2.5, 1.75, "Festivals", ["53 typed variables,", "1 public-holiday", "variable per state"], inp)
+    box(ax, .1, .25, 2.5, 1.75, "Temperature", ["measured, and archived", "GFS forecasts corrected", "with past errors"], inp)
+    box(ax, 3.5, 2.05, 2.55, 2.65, "Stage 1: effects", ["temperature and festival", "effects per area, learnt", "from differences to the", "same weekday 1 and 2", "weeks before and after"], st)
+    box(ax, 7.0, 4.75, 2.75, 1.75, "Ridge (stage 2)", ["one regression per series", "and horizon on the", "adjusted series"], md)
+    box(ax, 7.0, 2.5, 2.75, 1.75, "Foundation models", ["Chronos-2, TimesFM-3.0,", "Chronos-3-small read", "the adjusted series"], md)
+    box(ax, 7.0, .25, 2.75, 1.75, "LightGBM", ["one model for all series", "in each of five", "horizon groups"], md)
+    box(ax, 10.75, 3.4, 3.35, 2.1, "Combination", ["mean of the three on the", "log scale; ranges from its", "own errors in the last year"], out, ORANGE)
+    box(ax, 10.75, .6, 3.35, 1.9, "Forecast", ["1 to 14 days ahead for", "40 series, energy and peak,", "with 80 % ranges"], "#FFFFFF", ORANGE)
+    for y in (5.62, 3.37, 1.12):                                  # the three inputs feed one line
+        ax.plot([2.6, 3.0], [y, y], color=INK, lw=.9)
+    ax.plot([3.0, 3.0], [.75, 5.62], color=INK, lw=.9)
+    arrow(ax, (3.0, 3.37), (3.5, 3.37)); arrow(ax, (3.0, .75), (7.0, .75))
+    ax.text(5.0, .86, "the same inputs, without stage 1", ha="center", va="bottom", fontsize=7.2, color=GREY)
+    ax.plot([6.05, 6.5], [3.37, 3.37], color=INK, lw=.9); ax.plot([6.5, 6.5], [3.37, 5.62], color=INK, lw=.9)
+    arrow(ax, (6.5, 3.37), (7.0, 3.37)); arrow(ax, (6.5, 5.62), (7.0, 5.62))
+    ax.text(6.4, 5.62, "series without\nthe effects", ha="right", va="center", fontsize=7.2, color=GREY, linespacing=1.15)
+    for y, t in ((5.62, 4.95), (3.37, 4.4), (1.12, 3.85)):
+        arrow(ax, (9.75, y), (10.75, t))
+    ax.text(10.75, 6.42, "For ridge and the foundation models the\neffects of the target days are put back", ha="left", va="top", fontsize=7.2, color=GREY, linespacing=1.15)
+    arrow(ax, (12.42, 3.4), (12.42, 2.5))
+    return fig
+
+
+# ------------------------------------------------------------------ results
+def table(name):
+    return pd.read_csv(TAB / f"{name}.csv")
+
+
+HS = np.arange(1, 15)
+SHOWN = [("naive L0", "seasonal naive", ":", "o"), ("ets L0", "ETS", "--", "s"), ("gru L2", "GRU", "-", "^"), ("ridge L2", "ridge", "-", "v"), ("gbm L2", "LightGBM", "-", "D"),
+         ("FM L2", "FM", "-", "P"), ("combination L2", "combination", "-", "o")]
+
+
+def fig3_accuracy():
+    fig, axs = plt.subplots(2, 2, figsize=(7.0, 5.0), sharex=True, layout="constrained")
+    spec = [("energy_mase_areas", "Energy, mean of 34 areas", "Scaled error (MASE)"), ("energy_mape_india", "Energy, India", "Absolute error (%)"),
+            ("peak_mase_areas", "Peak demand, mean of 34 areas", "Scaled error (MASE)"), ("peak_mape_india", "Peak demand, India", "Absolute error (%)")]
+    for ax, (t, title, yl), l in zip(axs.flat, spec, "abcd"):
+        d = pd.read_csv(TAB / f"{t}.csv", index_col=0)
+        for key, name, ls, mk in SHOWN:
+            if key not in d.index:
+                continue
+            main = name == "combination"
+            ax.plot(HS, d.loc[key].to_numpy(), ls=ls, marker=mk, ms=3.6 if main else 2.8, lw=2.0 if main else 1.1, color=MODEL[name], label=name, zorder=5 if main else 3)
+        ax.axvline(2, color=ORANGE, lw=.8, ls=(0, (2, 2)), zorder=0)
+        ax.set_title(title); ax.set_ylabel(yl); ax.set_ylim(0, None); ax.set_xlim(.5, 14.5); ax.set_xticks([1, 2, 4, 6, 8, 10, 12, 14])
+        ax.grid(axis="y", color=LIGHT, lw=.5); ax.set_axisbelow(True); letter(ax, l, -.13)
+    for ax in axs[1]:
+        ax.set_xlabel("Horizon (days)")
+    h, lab = axs[0, 0].get_legend_handles_labels()
+    fig.legend(h, lab, loc="outside lower center", ncols=7, columnspacing=1.2, handlelength=2.2)
+    return fig
+
+
+def fig4_weather():
+    fig = plt.figure(figsize=(7.0, 6.2), layout="constrained")
+    gs = fig.add_gridspec(2, 2, width_ratios=[1, 1.15])
+    d = table("s_weather_energy")
+    for k, (s, title) in enumerate((("areas", "Mean of 34 areas"), ("India", "India"))):
+        ax = fig.add_subplot(gs[k, 0]); g = d[d.series == s].set_index("horizon")
+        pre = "mase" if s == "areas" else "mape"
+        ax.fill_between(HS, g[f"{pre}_L2star"], g[f"{pre}_L2"], color="#D9A441", alpha=.35, lw=0, label="still possible with\nperfect temperature")
+        ax.fill_between(HS, g[f"{pre}_L2"], g[f"{pre}_L1"], color="#9CC3E0", alpha=.55, lw=0, label="gained with real\ntemperature forecasts")
+        for l, c, n, ls in (("L0", "#8A949E", "demand only (L0)", ":"), ("L1", INK, "+ festivals (L1)", "--"), ("L2", BLUE, "+ forecasts (L2)", "-"), ("L2star", "#9A6B00", "perfect temperature (L2*)", "-.")):
+            ax.plot(HS, g[f"{pre}_{l}"], color=c, ls=ls, lw=1.4, label=n)
+        ax.set_title(title); ax.set_ylabel("Scaled error (MASE)" if s == "areas" else "Absolute error (%)"); ax.set_xticks([1, 2, 4, 6, 8, 10, 12, 14]); ax.set_ylim(0, None); ax.set_xlim(1, 14)
+        ax.grid(axis="y", color=LIGHT, lw=.5); ax.set_axisbelow(True); letter(ax, "ab"[k], -.16)
+        if k:
+            ax.set_xlabel("Horizon (days)"); ax.legend(loc="lower right", fontsize=7.2, handlelength=2.0, labelspacing=.35)
+    ax = fig.add_subplot(gs[:, 1])
+    a, b = pd.read_csv(TAB / "s_states_energy_h2.csv", index_col=0), pd.read_csv(TAB / "s_states_energy_h7.csv", index_col=0)
+    a, b = a.iloc[:34], b.iloc[:34]
+    g2, g7 = 100 * (a["combination L2"] / a["combination L1"] - 1), 100 * (b["combination L2"] / b["combination L1"] - 1)
+    o = g7.sort_values(ascending=False).index; y = np.arange(34)
+    ax.axvline(0, color=INK, lw=.7)
+    ax.hlines(y, g2[o], g7[o], color=LIGHT, lw=1.6, zorder=1)
+    sig2, sig7 = a.p_weather_bh[o] < .05, b.p_weather_bh[o] < .05
+    for g, sig, c, mk, n in ((g2[o], sig2, ORANGE, "o", "day-ahead (horizon 2)"), (g7[o], sig7, BLUE, "D", "horizon 7")):
+        ax.scatter(g[sig.to_numpy()], y[sig.to_numpy()], s=17, color=c, marker=mk, zorder=3, label=n)
+        ax.scatter(g[~sig.to_numpy()], y[~sig.to_numpy()], s=17, facecolor="white", edgecolor=c, marker=mk, zorder=3, lw=.9)
+    ax.scatter([], [], s=17, facecolor="white", edgecolor=GREY, marker="o", lw=.9, label="open: not significant")
+    ax.set_yticks(y, [SHORT.get(n, n) for n in o]); ax.set_ylim(-.8, 33.8); ax.set_xlabel("Change of the error with temperature forecasts (%)"); ax.set_title("Gain by area")
+    ax.grid(axis="x", color=LIGHT, lw=.5); ax.set_axisbelow(True); ax.legend(loc="lower left", fontsize=7.5, handletextpad=.3); letter(ax, "c", -.38)
+    return fig
+
+
+SHORT = {"J&K(UT) & Ladakh(UT)": "Jammu, Kashmir, Ladakh", "UP": "Uttar Pradesh", "MP": "Madhya Pradesh", "HP": "Himachal Pradesh", "DNHDDPDCL": "Dadra, Daman and Diu", "DVC": "Damodar Valley (DVC)"}
+FEST = {"new_year": "New Year", "sankranti": "Sankranti, Pongal", "republic_day": "Republic Day", "shivaratri": "Shivaratri", "holi": "Holi", "ugadi": "Ugadi", "ram_navami": "Ram Navami",
+        "good_friday": "Good Friday", "april_14": "14 April (Ambedkar)", "may_day": "May Day", "eid_fitr": "Eid al-Fitr", "eid_adha": "Eid al-Adha", "muharram": "Muharram", "independence_day": "Independence Day",
+        "raksha_bandhan": "Raksha Bandhan", "janmashtami": "Janmashtami", "ganesh_chaturthi": "Ganesh Chaturthi", "ganesh_visarjan": "Ganesh Visarjan", "onam": "Onam", "gandhi_jayanti": "Gandhi Jayanti",
+        "dussehra": "Dussehra", "diwali": "Diwali", "chhath": "Chhath", "guru_nanak": "Guru Nanak", "christmas": "Christmas", "minor": "Three minor festivals"}
+
+
+def fig5_festivals():
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(7.0, 4.4), width_ratios=[1.35, 1], layout="constrained")
+    d = table("s_festival_families_energy").sort_values("MASE L0 areas"); y = np.arange(len(d))
+    ax.hlines(y, d["MASE L1 areas"], d["MASE L0 areas"], color=LIGHT, lw=2.2, zorder=1)
+    ax.scatter(d["MASE L0 areas"], y, s=20, facecolor="white", edgecolor=GREY, lw=1.1, zorder=3, label="without the calendar (L0)")
+    ax.scatter(d["MASE L1 areas"], y, s=20, color=PURPLE, zorder=3, label="with the calendar (L1)")
+    ax.set_yticks(y, [f"{FEST[f]} ({n})" for f, n in zip(d.festival, d.days)]); ax.set_xlabel("Day-ahead error, mean of 34 areas (MASE)"); ax.set_xlim(0, None)
+    ax.set_title("By festival (number of days)"); ax.grid(axis="x", color=LIGHT, lw=.5); ax.set_axisbelow(True); ax.legend(loc="lower right", fontsize=7.5, handletextpad=.3); letter(ax, "a", -.52)
+    e = table("s_encodings"); e = e[(e.horizon == 2) & (e.coding != "none")]
+    rows, names = [], []
+    for m in [m for m in ("ridge", "FM") if m in set(e.model)]:
+        for dn in ("festival days", "other days"):
+            for c in ("public holidays", "typed", "both"):
+                r = e[(e.model == m) & (e.days == dn) & (e.coding == c)].iloc[0]; rows.append((m, dn, c, r["change %"], r.low, r.high))
+    yy, k, ticks = [], 0, []
+    col = {"public holidays": "#8A949E", "typed": PURPLE, "both": INK}; mk = {"public holidays": "s", "typed": "o", "both": "D"}
+    for i, (m, dn, c, v, lo, hi) in enumerate(rows):
+        if i and i % 3 == 0:
+            k += .9
+        bx.plot([lo, hi], [-k, -k], color=col[c], lw=1.3); bx.scatter(v, -k, s=20, color=col[c], marker=mk[c], zorder=3, label=c if i < 3 else None)
+        if i % 3 == 1:
+            ticks.append((-k, f"{m},\n{dn}"))
+        k += 1
+    bx.axvline(0, color=INK, lw=.7); bx.set_yticks([t[0] for t in ticks], [t[1] for t in ticks]); bx.set_xlabel("Change against no calendar (%)"); bx.set_title("By coding, day-ahead")
+    bx.grid(axis="x", color=LIGHT, lw=.5); bx.set_axisbelow(True); bx.legend(loc="upper left", bbox_to_anchor=(0, -.13), ncols=3, fontsize=7.5, handletextpad=.2, columnspacing=.9); letter(bx, "b", -.36)
+    return fig
+
+
+MODELNAME = {"chronos2": "Chronos-2", "timesfm3": "TimesFM-3.0", "chronos3s": "Chronos-3-small", "chronos3b": "Chronos-3-base", "chronos3l": "Chronos-3-large"}
+
+
+def fig6_foundation():
+    fig = plt.figure(figsize=(7.0, 4.3), layout="constrained"); gs = fig.add_gridspec(1, 3, width_ratios=[1, 1, 1.05])
+    d = pd.read_csv(TAB / "s_foundation_mase.csv", index_col=[0, 1])
+    order = [("raw", "demand only"), ("adjusted, festivals", "adjusted: festivals"), ("own covariates", "own covariate input"), ("adjusted, festivals and temperature", "adjusted: festivals\nand temperature"),
+             ("fine-tuned, own covariates", "fine-tuned, own\ncovariate input"), ("fine-tuned, adjusted", "fine-tuned, adjusted")]
+    col = {"chronos2": BLUE, "timesfm3": GREEN, "chronos3s": ORANGE}; mk = {"chronos2": "o", "timesfm3": "s", "chronos3s": "D"}
+    y = {n: -i for i, (n, _) in enumerate(order)}
+    lg = {k[0]: v for k, v in d.iterrows() if not isinstance(k[1], str)}
+    for k, h in enumerate((2, 7)):
+        ax = fig.add_subplot(gs[k])
+        for (m, n), r in d.iterrows():
+            if m in col and n in y:
+                ax.scatter(r[f"h{h}"], y[n] + {"chronos2": .2, "timesfm3": 0, "chronos3s": -.2}[m], s=24, color=col[m], marker=mk[m], zorder=3)
+        ax.axvline(lg["LightGBM"][f"h{h}"], color=INK, lw=1.1, ls="--", zorder=1); ax.axvline(lg["ridge"][f"h{h}"], color=GREY, lw=1.1, ls=":", zorder=1)
+        ax.set_title("Day-ahead (horizon 2)" if h == 2 else "Horizon 7"); ax.set_xlabel("MASE, 34 areas"); ax.set_ylim(-5.6, .6)
+        ax.set_yticks([-i for i in range(6)], [n for _, n in order] if k == 0 else [""] * 6); ax.grid(color=LIGHT, lw=.5); ax.set_axisbelow(True); letter(ax, "ab"[k], -.75 if k == 0 else -.08)
+    e = table("s_foundation_clean_days"); e = e[(e.arm == "adjusted, festivals and temperature") & (e.horizon == 2)]
+    ax = fig.add_subplot(gs[2]); k = 0; tk = []
+    for m in ("chronos2", "timesfm3", "chronos3s"):
+        for p, fc in (("before", "white"), ("after", col[m])):
+            r = e[(e.model == m) & (e.period == p)].iloc[0]
+            ax.plot([r["LightGBM low"], r["LightGBM high"]], [-k, -k], color=col[m], lw=1.3); ax.scatter(r["vs LightGBM %"], -k, s=26, facecolor=fc, edgecolor=col[m], marker=mk[m], zorder=3, lw=1.1)
+            tk.append((-k, f"{p} ({r.days} days)")); k += 1
+        ax.text(1.0, -(k - 1.5), MODELNAME[m], transform=ax.get_yaxis_transform(), ha="right", va="center", fontsize=7.5, color=GREY)
+        k += .6
+    ax.axvline(0, color=INK, lw=1.1, ls="--"); ax.set_yticks([t[0] for t in tk], [t[1] for t in tk]); ax.set_title("Before and after the last\npossible training day"); ax.set_xlabel("Error against LightGBM (%)")
+    ax.grid(axis="x", color=LIGHT, lw=.5); ax.set_axisbelow(True); letter(ax, "c", -.5)
+    from matplotlib.lines import Line2D
+    H = [Line2D([], [], ls="", marker=mk[m], color=col[m], ms=5, label=MODELNAME[m]) for m in col] + [Line2D([], [], color=INK, ls="--", lw=1.1, label="LightGBM"), Line2D([], [], color=GREY, ls=":", lw=1.1, label="ridge")]
+    fig.legend(handles=H, loc="outside lower center", ncols=5, columnspacing=1.4)
+    return fig
+
+
+def fig7_ranges():
+    fig = plt.figure(figsize=(7.0, 4.6), layout="constrained"); gs = fig.add_gridspec(2, 3, height_ratios=[1, 1.05])
+    r = table("s_ranges_energy")
+    ax = fig.add_subplot(gs[0, 0])
+    S = [("combination L2", INK, "-", 2.0, "combination"), ("chronos2 L2, own deciles", BLUE, "--", 1.1, "Chronos-2, own"), ("timesfm3 L2, own deciles", GREEN, "--", 1.1, "TimesFM-3.0, own"),
+         ("chronos3s L2, own deciles", ORANGE, "--", 1.1, "Chronos-3-small, own"), ("GRU L2, own deciles", "#B08900", ":", 1.3, "GRU, own")]
+    for a, c, ls, lw, n in S:
+        g = r[r.arm == a]
+        if len(g):
+            ax.plot(g.horizon, 100 * g.coverage, color=c, ls=ls, lw=lw, label=n)
+    ax.axhline(80, color=GREY, lw=.8); ax.set_ylim(50, 100); ax.set_xlim(1, 14); ax.set_xticks([1, 2, 4, 6, 8, 10, 12, 14]); ax.set_xlabel("Horizon (days)"); ax.set_ylabel("Days inside the 80 % range (%)")
+    ax.set_title("Coverage, 34 areas"); ax.grid(axis="y", color=LIGHT, lw=.5); ax.set_axisbelow(True); letter(ax, "a", -.27)
+    ax = fig.add_subplot(gs[0, 1]); q = table("s_reliability_energy")
+    ax.plot([0, 100], [0, 100], color=GREY, lw=.8)
+    for h, c, mk in ((2, ORANGE, "o"), (7, BLUE, "D"), (14, "#0B2C4A", "s")):
+        g = q[q.horizon == h]; ax.plot(10 * g.decile, 100 * g.share_below, color=c, marker=mk, ms=3.4, lw=1.1, label=f"horizon {h}")
+    ax.set_xlabel("Stated probability (%)"); ax.set_ylabel("Observed share (%)"); ax.set_title("Reliability of the combination"); ax.legend(loc="upper left", fontsize=7.5); ax.set_xlim(0, 100); ax.set_ylim(0, 100)
+    ax.set_xticks([0, 20, 40, 60, 80, 100]); ax.grid(color=LIGHT, lw=.5); ax.set_axisbelow(True); letter(ax, "b", -.27)
+    ax = fig.add_subplot(gs[0, 2])
+    for a, c, ls, lw, n in S:
+        g = r[r.arm == a]
+        if len(g):
+            ax.plot(g.horizon, g.crps, color=c, ls=ls, lw=lw, label=n)
+    ax.set_xlabel("Horizon (days)"); ax.set_ylabel("Quantile score (scaled)"); ax.set_title("Quality of the ranges"); ax.set_xlim(1, 14); ax.set_xticks([1, 2, 4, 6, 8, 10, 12, 14]); ax.set_ylim(0, None)
+    ax.grid(axis="y", color=LIGHT, lw=.5); ax.set_axisbelow(True); ax.legend(loc="lower right", fontsize=7, handlelength=1.8, labelspacing=.3); letter(ax, "c", -.27)
+    ax = fig.add_subplot(gs[1, :]); e = pd.read_csv(TAB / "s_example_energy.csv", parse_dates=["date"]); e = e[(e.area == "India") & (e.horizon == 2) & (e.date >= "2026-03-01") & (e.date <= "2026-10-31")]
+    ax.fill_between(e.date, e.low, e.high, color="#9CC3E0", alpha=.8, lw=0, label="80 % range"); ax.plot(e.date, e.forecast, color=BLUE, lw=1.0, label="day-ahead forecast"); ax.plot(e.date, e.actual, color=INK, lw=.9, marker="o", ms=1.7, label="energy met")
+    ax.set_ylabel("India (GWh per day)"); ax.set_title("Day-ahead forecast for India, March to October 2026"); ax.legend(loc="lower right", ncols=3, fontsize=7.5); ax.set_xlim(e.date.min(), e.date.max())
+    import matplotlib.dates as md
+    ax.xaxis.set_major_locator(md.MonthLocator()); ax.xaxis.set_major_formatter(md.DateFormatter("%b")); ax.grid(axis="y", color=LIGHT, lw=.5); ax.set_axisbelow(True); letter(ax, "d", -.075)
+    return fig
+
+
+def fig8_operator():
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(7.0, 2.8), width_ratios=[1.9, 1], layout="constrained")
+    d = pd.read_csv(TAB / "s_operator_daily.csv", parse_dates=["date"]).set_index("date")
+    m = d[["operator", "combination L2"]].resample("MS").mean(); n = d.operator.resample("MS").count(); m = m[n >= 10]
+    x = m.index
+    ax.plot(x, m.operator, color=ORANGE, marker="s", ms=3, lw=1.1, label="Grid-India, as published"); ax.plot(x, m["combination L2"], color=INK, marker="o", ms=3, lw=1.6, label="combination (L2)")
+    ax.set_ylabel("Mean absolute error (%)"); ax.set_title("Day-ahead, all-India energy, monthly mean"); ax.set_ylim(0, None); ax.legend(loc="lower left", fontsize=7.5, ncols=2); ax.grid(axis="y", color=LIGHT, lw=.5); ax.set_axisbelow(True); letter(ax, "a", -.1)
+    import matplotlib.dates as md
+    ax.xaxis.set_major_locator(md.MonthLocator(bymonth=(1, 7))); ax.xaxis.set_major_formatter(md.DateFormatter("%b %Y"))
+    for k, c, lw, n_ in (("operator", ORANGE, 1.2, "Grid-India"), ("combination L2", INK, 1.8, "combination")):
+        v = np.sort(d[k].to_numpy()); bx.plot(v, 100 * np.arange(1, len(v) + 1) / len(v), color=c, lw=lw, label=n_)
+    bx.set_xlim(0, 8); bx.set_ylim(0, 100); bx.set_xlabel("Absolute error of a day (%)"); bx.set_ylabel("Share of days (%)"); bx.set_title("Distribution over days"); bx.legend(loc="lower right", fontsize=7.5)
+    bx.grid(color=LIGHT, lw=.5); bx.set_axisbelow(True); letter(bx, "b", -.24)
+    return fig
+
+
+def fig9_live():
+    f = sorted((core.DATA / "live").glob("live_forecast_*.csv"))[-1]
+    d = pd.read_csv(f, parse_dates=["origin", "target_date"]); E = pd.read_csv(core.DATA / "energy_GWh.csv", index_col=0, parse_dates=True); P = pd.read_csv(core.DATA / "peak_MW.csv", index_col=0, parse_dates=True)
+    fig, axs = plt.subplots(2, 3, figsize=(7.0, 4.0), layout="constrained"); t0 = d.origin.iloc[0]
+    import matplotlib.dates as md
+    for ax, (a, q), l in zip(axs.flat, [("India", "energy"), ("India", "peak"), ("Maharashtra", "energy"), ("UP", "energy"), ("Tamil Nadu", "energy"), ("Delhi", "energy")], "abcdef"):
+        s = (E if q == "energy" else P)[a].loc[t0 - pd.Timedelta(days=27):t0]; k = 1000 if q == "peak" else 1
+        g = d[(d.area == a) & (d.quantity == q)]
+        ax.fill_between(g.target_date, g.low10 / k, g.high90 / k, color="#9CC3E0", alpha=.8, lw=0); ax.plot(g.target_date, g.forecast / k, color=BLUE, lw=1.4, marker="o", ms=2.2); ax.plot(s.index, s / k, color=INK, lw=1.0, marker="o", ms=1.8)
+        ax.set_title(f"{SHORT.get(a, a)}, {'peak demand (GW)' if q == 'peak' else 'energy (GWh)'}"); ax.xaxis.set_major_locator(md.DayLocator(bymonthday=(1, 15))); ax.xaxis.set_major_formatter(md.DateFormatter("%d %b"))
+        ax.grid(axis="y", color=LIGHT, lw=.5); ax.set_axisbelow(True); letter(ax, l, -.2)
+    from matplotlib.lines import Line2D
+    fig.legend(handles=[Line2D([], [], color=INK, marker="o", ms=3, lw=1, label="published"), Line2D([], [], color=BLUE, marker="o", ms=3, lw=1.4, label="forecast"), Rectangle((0, 0), 1, 1, fc="#9CC3E0", label="80 % range")],
+               loc="outside lower center", ncols=3)
+    return fig
