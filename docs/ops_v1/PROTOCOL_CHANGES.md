@@ -33,6 +33,6 @@
   1e-6); the rule picked 1e-6. The fine-tuned models are secondary and enter no primary test.
 - 26 December 2026, 02:13 IST. Check, no change: the three small foundation models were also run on a processor without GPU for the last 380 origins (energy, L2). The medians differ from the GPU
   results by at most 0.0006 in logs (0.06 %).
-- 26 December 2026, 02:35 IST. Added as exploratory after the comparison of foundation models before and after their training period had been seen (a small common shift against LightGBM):
+- 26 December 2026, 02:24 IST. Added as exploratory after the comparison of foundation models before and after their training period had been seen (a small common shift against LightGBM):
   comparisons between two foundation models of which only one can have seen the later days (`secondary.py clean_pairs`), and a table of the errors for India on every festival date
   (`secondary.py festival_dates`).
