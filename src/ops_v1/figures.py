@@ -2,6 +2,7 @@
 
 The look comes from set_style(); widths are the full page width of the journal (7.2 inches) or one column (3.5 inches).
 """
+import os
 from pathlib import Path
 
 import matplotlib
@@ -13,8 +14,8 @@ from matplotlib.patches import FancyArrowPatch, Rectangle
 
 import core
 
-OUT = core.ROOT / "manuscript/ops_v1_src/figures"
-TAB = core.ROOT / "results/ops_v1/tables"
+OUT = Path(os.environ.get("OPS_FIGURES", core.ROOT / "manuscript/ops_v1_src/figures"))
+TAB = core.RESULTS / "tables"
 INK, GREY, LIGHT = "#1F2933", "#6B6B6B", "#D9DEE4"
 BLUE, ORANGE, GREEN, PURPLE, RED = "#1B6CA8", "#C8561B", "#3B7D4F", "#7A4E9E", "#B3261E"
 MODEL = {"seasonal naive": "#9AA1A9", "ETS": "#6B6B6B", "ridge": GREEN, "LightGBM": ORANGE, "GRU": "#B08900", "FM": BLUE, "combination": INK}

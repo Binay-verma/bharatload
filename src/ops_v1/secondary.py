@@ -13,7 +13,7 @@ import context
 import core
 import run_local as R
 
-OUT = core.ROOT / "results/ops_v1/tables"
+OUT = core.RESULTS / "tables"
 AREAS, REGIONS, INDIA = slice(0, 34), slice(34, 39), slice(39, 40)
 SEASON = {4: "April to June", 5: "April to June", 6: "April to June", 7: "July to September", 8: "July to September", 9: "July to September",
           10: "October to November", 11: "October to November", 12: "December to March", 1: "December to March", 2: "December to March", 3: "December to March"}

@@ -52,7 +52,7 @@ def weather():
     on = np.asarray((idx >= FROM) & (idx <= last))
     rows = [dict(lead=h, **{k: float(np.sqrt(np.nanmean((f[h - 1][on][:, big] - z["obs"][on][:, big]) ** 2))) for k, f in (("gfs", gfs), ("ecmwf", ec), ("both", (ec + gfs) / 2))}) for h in range(1, core.H + 1)]
     d = pd.DataFrame(rows)
-    d.to_csv(core.ROOT / "results/ops_v1/tables/x_weather_models_temperature.csv", index=False)
+    d.to_csv(core.RESULTS / "tables/x_weather_models_temperature.csv", index=False)
     print(d.round(3).to_string())
 
 

@@ -86,7 +86,7 @@ def build():
         fc[v] = np.stack(L)
     np.savez_compressed(core.DATA / "weather_l3.npz", dates=C.long.values.astype("datetime64[D]"), areas=np.array(st), **fc)
     t = pd.DataFrame(rows)
-    t.to_csv(core.ROOT / "results/ops_v1/tables/s_l3_forecast_errors.csv", index=False)
+    t.to_csv(core.RESULTS / "tables/s_l3_forecast_errors.csv", index=False)
     print(t.pivot(index="lead", columns="variable", values=["raw", "corrected", "normal"]).round(3).to_string())
 
 

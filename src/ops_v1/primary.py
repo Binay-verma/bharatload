@@ -12,7 +12,7 @@ import context
 import core
 import run_local as R
 
-OUT = core.ROOT / "results/ops_v1/tables"
+OUT = core.RESULTS / "tables"
 INDIA = slice(39, 40)
 REGIONS = slice(34, 39)
 

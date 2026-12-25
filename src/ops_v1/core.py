@@ -4,6 +4,7 @@ Time convention. The origin t is the last day whose demand is known. A forecast 
 The report for day t is published on the morning of day t + 1, so h = 1 is "today" and h = 2 is the day-ahead forecast.
 Nothing in this file may use demand after t, and weather after t enters only as a forecast that existed at t.
 """
+import os
 from pathlib import Path
 
 import numpy as np
@@ -11,6 +12,8 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "data/ops_v1"
+RESULTS = Path(os.environ.get("OPS_RESULTS", ROOT / "results/ops_v1"))        # another folder for trial runs with stand-in numbers
+PAPER = Path(os.environ.get("OPS_PAPER", ROOT / "manuscript/ops_v1"))
 H = 14
 LOCKDOWN = ("2020-03-20", "2020-06-14")   # demand level shifts too fast here to measure festival or weather effects
 AREAS = {

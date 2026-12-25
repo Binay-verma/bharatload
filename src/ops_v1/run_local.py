@@ -16,7 +16,7 @@ import context
 import core
 
 FIRST, LAST = "2022-07-01", "2026-12-24"        # the last origin has no known target day yet: it is the live forecast
-OUT = core.ROOT / "results/ops_v1/pred"
+OUT = core.RESULTS / "pred"
 HS = list(range(1, core.H + 1))
 EFFECTS = dict(half_life=1460, k_weather=60, k_flag=2.0, k_pooled_prior=5.0)
 RIDGE = dict(half_life2=730, ridge=10)
