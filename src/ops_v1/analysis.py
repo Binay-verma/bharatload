@@ -53,12 +53,15 @@ def table(F, preds, hs=(1, 2, 3, 5, 7, 10, 14), series=slice(0, N34), what="scal
 
 # ------------------------------------------------------------------ tests
 def newey_west(d, lags=28):
-    d = d[np.isfinite(d)]
-    n = len(d); m = d.mean(); u = d - m
-    v = (u @ u) / n
-    for k in range(1, min(lags, n - 1) + 1):
-        v += 2 * (1 - k / (lags + 1)) * (u[k:] @ u[:-k]) / n
-    return m, np.sqrt(max(v, 1e-300) / n), n
+    """Mean of a daily series and its standard error with Bartlett weights. Days without a value stay in place as gaps,
+    so that two days count as neighbours only when they really are."""
+    ok = np.isfinite(d)
+    n = int(ok.sum()); m = d[ok].mean()
+    u = np.where(ok, d - m, 0.0)
+    v = u @ u
+    for k in range(1, lags + 1):
+        v += 2 * (1 - k / (lags + 1)) * (u[k:] @ u[:-k])
+    return m, np.sqrt(max(v, 1e-300)) / n, n
 
 
 def daily_difference(F, A, B, h, series=slice(0, N34), mask=None, what="scaled"):
@@ -71,7 +74,11 @@ def daily_difference(F, A, B, h, series=slice(0, N34), mask=None, what="scaled")
 
 
 def test(F, A, B, h, side="less", **kw):
-    m, se, n = newey_west(daily_difference(F, A, B, h, **kw))
+    return test_series(daily_difference(F, A, B, h, **kw), side)
+
+
+def test_series(d, side="less"):
+    m, se, n = newey_west(d)
     t = m / se
     p = stats.t.cdf(t, n - 1) if side == "less" else 2 * stats.t.sf(abs(t), n - 1)
     return dict(mean=m, se=se, t=t, p=p, days=n)
