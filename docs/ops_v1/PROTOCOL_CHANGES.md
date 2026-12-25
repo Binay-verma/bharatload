@@ -17,3 +17,7 @@
   effects that stage 1 has learnt (`secondary.py effects`). The primary tests and the main system stay as they were.
 - 25 December 2026, 21:12 IST. A wrong label in `data/ops_v1/festival_dates.csv` was corrected (the column `source` called the dates of the two Eid festivals
   "fixed date"; they come from the library). No date and no variable changed.
+- 25 December 2026, 22:00 IST. Error in the code of the exponential smoothing baseline (ETS), found because its error for two days ahead was larger than for
+  three. The states were updated on a window that started on another weekday than the window of the fit, so the weekly pattern was shifted for six of
+  seven origins. Corrected as the protocol describes it (the window keeps its first day); on 48 test origins the corrected forecasts differ from
+  complete refits by 0.0014 in logs on average, the wrong ones by 0.057. ETS is in none of the primary tests and not in the combination.

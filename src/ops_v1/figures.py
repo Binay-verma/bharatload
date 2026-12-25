@@ -130,7 +130,7 @@ def fig2_system():
 
 
 # ------------------------------------------------------------------ what stage 1 learns
-def fig_effects():
+def fig3_effects():
     fig = plt.figure(figsize=(7.0, 4.6), layout="constrained"); gs = fig.add_gridspec(1, 2, width_ratios=[1, 1.75])
     t, f = table("s_effects_temperature"), table("s_effects_festivals")
     ax = fig.add_subplot(gs[0])
@@ -168,7 +168,7 @@ SHOWN = [("naive L0", "seasonal naive", ":", "o"), ("ets L0", "ETS", "--", "s"),
          ("FM L2", "FM", "-", "P"), ("combination L2", "combination", "-", "o")]
 
 
-def fig3_accuracy():
+def fig4_accuracy():
     fig, axs = plt.subplots(2, 2, figsize=(7.0, 5.0), sharex=True, layout="constrained")
     spec = [("energy_mase_areas", "Energy, mean of 34 areas", "Scaled error (MASE)"), ("energy_mape_india", "Energy, India", "Absolute error (%)"),
             ("peak_mase_areas", "Peak demand, mean of 34 areas", "Scaled error (MASE)"), ("peak_mape_india", "Peak demand, India", "Absolute error (%)")]
@@ -189,7 +189,7 @@ def fig3_accuracy():
     return fig
 
 
-def fig4_weather():
+def fig5_weather():
     fig = plt.figure(figsize=(7.0, 6.2), layout="constrained")
     gs = fig.add_gridspec(2, 2, width_ratios=[1, 1.15])
     d = table("s_weather_energy")
@@ -228,7 +228,7 @@ FEST = {"new_year": "New Year", "sankranti": "Sankranti, Pongal", "republic_day"
         "dussehra": "Dussehra", "diwali": "Diwali", "chhath": "Chhath", "guru_nanak": "Guru Nanak", "christmas": "Christmas", "minor": "Three minor festivals"}
 
 
-def fig5_festivals():
+def fig6_festivals():
     fig, (ax, bx) = plt.subplots(1, 2, figsize=(7.0, 4.4), width_ratios=[1.35, 1], layout="constrained")
     d = table("s_festival_families_energy").sort_values("MASE L0 areas"); y = np.arange(len(d))
     ax.hlines(y, d["MASE L1 areas"], d["MASE L0 areas"], color=LIGHT, lw=2.2, zorder=1)
@@ -259,7 +259,7 @@ def fig5_festivals():
 MODELNAME = {"chronos2": "Chronos-2", "timesfm3": "TimesFM-3.0", "chronos3s": "Chronos-3-small", "chronos3b": "Chronos-3-base", "chronos3l": "Chronos-3-large"}
 
 
-def fig6_foundation():
+def fig7_foundation():
     fig = plt.figure(figsize=(7.0, 4.3), layout="constrained"); gs = fig.add_gridspec(1, 3, width_ratios=[1, 1, 1.05])
     d = pd.read_csv(TAB / "s_foundation_mase.csv", index_col=[0, 1])
     order = [("raw", "demand only"), ("adjusted, festivals", "adjusted: festivals"), ("own covariates", "own covariate input"), ("adjusted, festivals and temperature", "adjusted: festivals\nand temperature"),
@@ -292,7 +292,7 @@ def fig6_foundation():
     return fig
 
 
-def fig7_ranges():
+def fig8_ranges():
     fig = plt.figure(figsize=(7.0, 4.6), layout="constrained"); gs = fig.add_gridspec(2, 3, height_ratios=[1, 1.05])
     r = table("s_ranges_energy")
     ax = fig.add_subplot(gs[0, 0])
@@ -325,7 +325,7 @@ def fig7_ranges():
     return fig
 
 
-def fig8_operator():
+def fig9_operator():
     fig, (ax, bx) = plt.subplots(1, 2, figsize=(7.0, 2.8), width_ratios=[1.9, 1], layout="constrained")
     d = pd.read_csv(TAB / "s_operator_daily.csv", parse_dates=["date"]).set_index("date")
     m = d[["operator", "combination L2"]].resample("MS").mean(); n = d.operator.resample("MS").count(); m = m[n >= 10]
@@ -341,7 +341,7 @@ def fig8_operator():
     return fig
 
 
-def fig9_live():
+def fig10_live():
     f = sorted((core.DATA / "live").glob("live_forecast_*.csv"))[-1]
     d = pd.read_csv(f, parse_dates=["origin", "target_date"]); E = pd.read_csv(core.DATA / "energy_GWh.csv", index_col=0, parse_dates=True); P = pd.read_csv(core.DATA / "peak_MW.csv", index_col=0, parse_dates=True)
     fig, axs = plt.subplots(2, 3, figsize=(7.0, 4.0), layout="constrained"); t0 = d.origin.iloc[0]

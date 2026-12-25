@@ -147,8 +147,7 @@ def _ets_one(args):
     for i in range(0, len(orgs), EVERY):
         m = AutoETS(season_length=7).fit(y[orgs[i] - 727:orgs[i] + 1])
         for k in range(i, min(i + EVERY, len(orgs))):
-            t = orgs[k]
-            out[k] = m.forward(y=y[t - 727:t + 1], h=core.H)["mean"]
+            out[k] = m.forward(y=y[orgs[i] - 727:orgs[k] + 1], h=core.H)["mean"]     # same first day as in the fit, or the weekly pattern shifts
     return out
 
 
