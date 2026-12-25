@@ -5,7 +5,7 @@ python explore.py weather        a second weather model: data/ops_v1/weather_ecm
 python explore.py shifts         ridge and foundation models with these inputs (only the effects of the target days change)
 python explore.py gbm            LightGBM with the three weather inputs, quarters from July 2024
 python explore.py gbmfc          LightGBM trained on archived temperature forecasts where they exist (from June 2021)
-python explore.py analyse        tables x_weather_models, x_trained_on_forecasts, x_ranges_by_season
+python explore.py analyse        tables x_weather_models, x_trained_on_forecasts, x_fourth_member, x_ranges_by_season
 """
 import sys
 import time
@@ -192,7 +192,26 @@ def analyse():
                 c, lo, hi = A.rel_ci(F, a, b, h, series=s, draws=2000)
                 rows.append(dict(model=m, horizon=h, series=tag, measured=np.nanmean(F.scaled(b)[:, s, h - 1]), forecast=np.nanmean(F.scaled(a)[:, s, h - 1]), change=c, low=lo, high=hi))
     put(rows, "x_trained_on_forecasts")
-    # 3. ranges that follow the season
+    # 3. the recurrent network alone and as a fourth member of the combination
+    rows = []
+    for target in ("energy", "peak"):
+        try:
+            _, G = S.frame(target)
+            b = {"ridge": K.load(target, "ridge", "L2"), "LightGBM": K.load(target, "gbm", "L2"), "FM": K.fm(target, "L2")}
+            n = K.load(target, "gru", "L2")
+        except FileNotFoundError:
+            continue
+        c3 = mean(b); c4 = (3 * c3 + n) / 4
+        for h in R.HS:
+            for s, tag in ((S.AREAS, "areas"), (S.INDIA, "India")):
+                r = dict(target=target, horizon=h, series=tag)
+                for k, q in (("network", n), ("combination", c3), ("four", c4)):
+                    r[f"MASE {k}"] = np.nanmean(G.scaled(q)[:, s, h - 1]); r[f"MAPE {k}"] = np.nanmean(G.pct(q)[:, s, h - 1])
+                for k, a, z in (("network vs LightGBM", n, b["LightGBM"]), ("four vs combination", c4, c3)):
+                    r[f"{k} %"], r[f"{k} low"], r[f"{k} high"] = A.rel_ci(G, a, z, h, series=s, draws=2000)
+                rows.append(r)
+    put(rows, "x_fourth_member")
+    # 4. ranges that follow the season
     p = mean(base)
     Q = {"last 365 days": p[..., None] + A.error_deciles(F, p), "season": p[..., None] + seasonal_deciles(F, p)}
     rows = []
