@@ -4,6 +4,7 @@ python level3.py fetch    archived GFS forecasts of the three quantities from th
 python level3.py build    corrects them with the regression used for temperature -> data/ops_v1/weather_l3.npz
 python level3.py ridge    ridge model            python level3.py gbm    LightGBM
 python level3.py fm GPU_OUTPUT_FOLDER            foundation models (their series without the L3 effects come from the GPU run)
+python level3.py analyse                         table s_l3.csv: L3 against L2, all year and from June to September
 Forecast files: results/ops_v1/pred/energy_{ridge,gbm,chronos2,timesfm3,chronos3s}_{L3,L3star}.npz
 """
 import json
@@ -198,6 +199,37 @@ def fm(folder):
         M, _ = unpack_forecast(dict(np.load(f)))
         for m, e in E.items():
             R.save(f"energy_{name}_L3{'star' if m == 'perfect' else ''}", C, org, np.where(late[:, None, None], M + e, np.nan))
+
+
+def analyse():
+    """23 large states, target days from 1 March 2024: error with rain, humidity and sunshine (L3) against temperature only (L2)."""
+    import analysis as A
+    import combine as K
+    C = context.Context("energy")
+    org = R.origins(C)
+    F = A.Frame(C, org, first="2024-03-01")
+    big = [C.names.index(a) for a in np.load(core.DATA / "weather_l3.npz")["areas"]]
+    get = {"ridge": lambda l: K.load("energy", "ridge", l), "LightGBM": lambda l: K.load("energy", "gbm", l), "FM": lambda l: K.fm("energy", l)}
+    P = {(m, l): f(l) for m, f in get.items() for l in ("L2", "L3", "L2star", "L3star")}
+    for l in ("L2", "L3", "L2star", "L3star"):
+        P[("combination", l)] = np.mean([P[(m, l)] for m in get], axis=0)
+    month = pd.DatetimeIndex(F.date.ravel()).month.to_numpy().reshape(F.date.shape)
+    rows = []
+    for m in ("ridge", "LightGBM", "FM", "combination"):
+        for h in (1, 2, 3, 5, 7, 10, 14):
+            for tag, on in (("all", np.ones(F.date.shape, bool)), ("June to September", (month >= 6) & (month <= 9))):
+                for s, name in ((big, "areas"), ([39], "India")):
+                    r = dict(model=m, horizon=h, period=tag, series=name, days=int((on & F.test)[:, h - 1].sum()))
+                    for l in ("L2", "L3", "L2star", "L3star"):
+                        e = np.where(on[:, None], F.scaled(P[(m, l)]), np.nan)
+                        r[f"MASE {l}"] = np.nanmean(e[:, s, h - 1])
+                        r[f"MAPE {l}"] = np.nanmean(np.where(on[:, None], F.pct(P[(m, l)]), np.nan)[:, s, h - 1])
+                    r["change"], r["low"], r["high"] = A.rel_ci(F, P[(m, "L3")], P[(m, "L2")], h, series=s, mask=on, draws=2000)
+                    r["perfect"], r["perfect low"], r["perfect high"] = A.rel_ci(F, P[(m, "L3star")], P[(m, "L2star")], h, series=s, mask=on, draws=2000)
+                    rows.append(r)
+    d = pd.DataFrame(rows)
+    d.to_csv(core.RESULTS / "tables/s_l3.csv", index=False)
+    print(d.round(3).to_string())
 
 
 if __name__ == "__main__":
