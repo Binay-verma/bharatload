@@ -289,6 +289,22 @@ def operator():
     write(pd.DataFrame(rows), "operator", False)
 
 
+def operator_peak():
+    """The same for the peak of the day. Up to 13 January 2026 the operator's notes give the error of the daily peak, later another measure."""
+    C, F = frame("peak")
+    g = pd.read_csv(core.DATA / "source/gs_gridindia_forecast_error_daily.csv.gz", parse_dates=["date"]).drop_duplicates("date", keep="last")
+    g = g[g.measure == "peak"].set_index("date")["da_demand_err_pct"].abs()
+    op = g.reindex(pd.DatetimeIndex(F.date[:, 1])).to_numpy()
+    rows = []
+    for l in ("L0", "L1", "L2", "L2star"):
+        e = F.pct(K.combination("peak", l))[:, 39, 1]
+        ok = np.isfinite(e) & np.isfinite(op)
+        t = A.test_series(np.where(ok, e - op, np.nan))
+        rows.append(dict(level=l, days=int(ok.sum()), first=str(dates(F, 2)[ok].min().date()), last=str(dates(F, 2)[ok].max().date()), operator=op[ok].mean(), ours=e[ok].mean(), operator_median=np.median(op[ok]),
+                         ours_median=np.median(e[ok]), closer=float((e[ok] < op[ok]).mean()), difference=t["mean"], p_one_sided=t["p"]))
+    write(pd.DataFrame(rows), "operator_peak", False)
+
+
 def volume():
     """Absolute errors added over the 34 areas in GWh per day, and as a share of India's energy."""
     C, F = frame("energy")
@@ -398,7 +414,7 @@ def published():
 
 ALL = dict(weather=weather, weather_peak=lambda: weather("peak"), states=states, states_peak=lambda: states("peak"), periods=periods, periods_peak=lambda: periods("peak"),
            hot=hot, festivals=festivals, encodings=encodings, foundation=foundation, ranges=ranges, ranges_peak=lambda: ranges("peak"), reconciled=reconciled,
-           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights, published=published)
+           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights, published=published, operator_peak=operator_peak)
 
 if __name__ == "__main__":
     for n in (sys.argv[1:] or ALL):
