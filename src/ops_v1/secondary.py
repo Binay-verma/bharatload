@@ -137,6 +137,22 @@ def festivals(target="energy"):
     write(pd.DataFrame(rows).sort_values("MASE L0 areas", ascending=False), f"festival_families_{target}", False)
 
 
+def festival_dates():
+    """India, day-ahead energy on the main day of every festival: errors without and with the calendar, and what the calendar changes."""
+    C, F = frame("energy")
+    c = {l: K.combination("energy", l)[:, 39, 1] for l in ("L0", "L1")}
+    T = np.minimum(F.org + 2, len(C.long) - 1)
+    rows = []
+    for j, f in enumerate(C.typed_df.columns):
+        if f[-2] in "+-":                                  # a day around the festival
+            continue
+        for i in np.flatnonzero((C.typed[T][:, j] > 0) & F.test[:, 1]):
+            y, d = F.Y[i, 39, 1], pd.Timestamp(F.date[i, 1])
+            rows.append(dict(festival=f, year=d.year, date=d.date(), energy=y, error_without=100 * (np.exp(c["L0"][i]) / y - 1), error_with=100 * (np.exp(c["L1"][i]) / y - 1),
+                             calendar=100 * (np.exp(c["L1"][i] - c["L0"][i]) - 1)))
+    write(pd.DataFrame(rows), "festival_dates_india", False)
+
+
 def encodings():
     """Typed flags only, public holidays only, both: ridge and FM, all days and festival days."""
     C, F = frame("energy")
@@ -198,6 +214,25 @@ def foundation():
                     r[f"vs {k} %"], r[f"{k} low"], r[f"{k} high"] = A.rel_ci(F, p, q, h, mask=on, draws=2000)
                 rows.append(r)
     write(pd.DataFrame(rows), "foundation_clean_days", False)
+
+
+def clean_pairs():
+    """Exploratory. Two foundation models of which only one can have seen the later days in training: if that mattered, the clean model would
+    lose ground when its clean period begins. Windows end on 31 August 2026, the last day before TimesFM-3.0 is clean as well."""
+    C, F = frame("energy")
+    w = lambda a, b: (F.date >= np.datetime64(a)) & (F.date < np.datetime64(b))
+    start, end = "2023-01-01", CLEAN["timesfm3"]
+    rows = []
+    for l, arm in (("L0", "raw"), ("L2", "adjusted")):
+        for a, b, stop in (("chronos3s", "timesfm3", end), ("chronos3l", "timesfm3", end), ("chronos3s", "chronos2", CLEAN["chronos2"]), ("chronos3l", "chronos2", CLEAN["chronos2"]), ("chronos2", "timesfm3", end)):
+            pa, pb = K.load("energy", a, l), K.load("energy", b, l)
+            for h in (2, 7):
+                r = dict(clean=a, other=b, arm=arm, horizon=h)
+                for tag, on in (("before", w(start, CLEAN[a])), ("after", w(CLEAN[a], stop))):
+                    r[f"{tag} %"], r[f"{tag} low"], r[f"{tag} high"] = A.rel_ci(F, pa, pb, h, mask=on, draws=2000)
+                    r[f"{tag} days"] = int((on[:, h - 1] & F.test[:, h - 1] & np.isfinite(F.Y[:, 39, h - 1])).sum())
+                rows.append(r)
+    write(pd.DataFrame(rows), "foundation_pairs", False)
 
 
 def ranges(target="energy"):
@@ -414,7 +449,7 @@ def published():
 
 ALL = dict(weather=weather, weather_peak=lambda: weather("peak"), states=states, states_peak=lambda: states("peak"), periods=periods, periods_peak=lambda: periods("peak"),
            hot=hot, festivals=festivals, encodings=encodings, foundation=foundation, ranges=ranges, ranges_peak=lambda: ranges("peak"), reconciled=reconciled,
-           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights, published=published, operator_peak=operator_peak)
+           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights, published=published, operator_peak=operator_peak, festival_dates=festival_dates, clean_pairs=clean_pairs)
 
 if __name__ == "__main__":
     for n in (sys.argv[1:] or ALL):
