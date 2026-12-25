@@ -36,3 +36,5 @@
 - 26 December 2026, 02:24 IST. Added as exploratory after the comparison of foundation models before and after their training period had been seen (a small common shift against LightGBM):
   comparisons between two foundation models of which only one can have seen the later days (`secondary.py clean_pairs`), and a table of the errors for India on every festival date
   (`secondary.py festival_dates`).
+- 26 December 2026, 02:49 IST. Added as exploratory: the days with the largest errors for India and the mean signed error by the change of rain (`secondary.py rain_errors`). It uses measured rain and
+  only describes errors of forecasts that were already made.

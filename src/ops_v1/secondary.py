@@ -153,6 +153,36 @@ def festival_dates():
     write(pd.DataFrame(rows), "festival_dates_india", False)
 
 
+def rain_errors():
+    """India, day-ahead energy: signed error against the change of rain between the week before the origin and the target day, and the days with the largest errors.
+    Rain is the measured daily sum at one place in each of the 23 large areas, weighted with the energy of the areas. No model of the main system knows it."""
+    C, F = frame("energy")
+    y, day = F.Y[:, 39, 1], dates(F, 2)
+    err = pd.DataFrame({l: 100 * (np.exp(K.combination("energy", l)[:, 39, 1]) / y - 1) for l in ("L1", "L2", "L2star")}, index=day)
+    g = pd.read_csv(core.DATA / "source/gs_weather_daily.csv.gz", parse_dates=["date"]).pivot(index="date", columns="state", values="precip_mm")
+    w = C.Yact.loc["2023":, g.columns].mean()
+    rain = (g * (w / w.sum())).sum(axis=1, min_count=len(w))
+    z = np.load(core.DATA / "weather_mean.npz")
+    a = C.Yact.loc["2023":, core.ALL34].mean().to_numpy()
+    mean = lambda x: pd.Series((x * (a / a.sum())).sum(1), index=pd.DatetimeIndex(z["dates"].astype("datetime64[D]")))
+    obs = mean(z["obs"])
+    d = err.assign(energy=y, rain=rain.reindex(day), rain_before=rain.rolling(7).mean().shift(2).reindex(day),                    # the seven days up to the origin
+                   temperature_error=(mean(z["fc"][1]) - obs).reindex(day), temperature_change=(obs - obs.shift(2)).reindex(day))[F.test[:, 1]].dropna()
+    d["change"] = d.rain - d.rain_before
+    r = d.groupby(pd.qcut(d.change, 10, labels=range(1, 11)), observed=True).agg(days=("change", "size"), change=("change", "mean"), L1=("L1", "mean"), L2=("L2", "mean"), L2star=("L2star", "mean"),
+                                                                                too_high=("L2", lambda e: 100 * (e > 0).mean()))
+    write(r.rename_axis("tenth"), "error_rain")
+    top = d.loc[d.L2.abs().sort_values(ascending=False).index[:round(.05 * len(d))]]
+    over = top[top.L2 > 0]
+    write(pd.DataFrame([dict(days=len(d), largest=len(top), too_high=len(over), share_of_all_errors=100 * top.L2.abs().sum() / d.L2.abs().sum(), rain_over=over.rain.mean(), rain_before_over=over.rain_before.mean(),
+                             rain_all=d.rain.mean(), wetter_over=int((over.change > 0).sum()), cooler_over=int((over.temperature_change < 0).sum()), temperature_error_over=over.temperature_error.mean(),
+                             rank_correlation=d.L2.corr(d.change, method="spearman"), rank_correlation_perfect=d.L2star.corr(d.change, method="spearman"))]), "error_rain_summary", False)
+    t = top.head(15).copy()
+    T = C.typed_df.loc[t.index]
+    t["festival"] = [", ".join(c for c in T.columns if T.loc[k, c] > 0) for k in t.index]
+    write(t.rename_axis("date"), "worst_days")
+
+
 def encodings():
     """Typed flags only, public holidays only, both: ridge and FM, all days and festival days."""
     C, F = frame("energy")
@@ -449,7 +479,7 @@ def published():
 
 ALL = dict(weather=weather, weather_peak=lambda: weather("peak"), states=states, states_peak=lambda: states("peak"), periods=periods, periods_peak=lambda: periods("peak"),
            hot=hot, festivals=festivals, encodings=encodings, foundation=foundation, ranges=ranges, ranges_peak=lambda: ranges("peak"), reconciled=reconciled,
-           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights, published=published, operator_peak=operator_peak, festival_dates=festival_dates, clean_pairs=clean_pairs)
+           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights, published=published, operator_peak=operator_peak, festival_dates=festival_dates, clean_pairs=clean_pairs, rain_errors=rain_errors)
 
 if __name__ == "__main__":
     for n in (sys.argv[1:] or ALL):
