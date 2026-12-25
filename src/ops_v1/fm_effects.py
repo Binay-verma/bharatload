@@ -47,14 +47,19 @@ def target_effects(C, org, level, eff=None, weather=None, modes=None):
             for m in modes:
                 w = weather(m, h) if m else None
                 for j, s in enumerate(C.names):
-                    x = np.concatenate([C.typed[T], C.pooled[s][T]] + ([w[s][T]] if m else []), axis=1)
-                    out[m][i:i + len(block), j, h - 1] = x @ b[s]
+                    parts = ([C.typed[T]] if eff.nf else []) + ([C.pooled[s][T]] if eff.np_ else []) + ([w[s][T]] if m else [])
+                    out[m][i:i + len(block), j, h - 1] = np.concatenate(parts, axis=1) @ b[s]
     return out
 
 
 def convert(folder, target, level, models, org, C, suffix=""):
     """Reads {target}_{model}_{level}.npz of the GPU run and writes forecasts of demand."""
-    fx = {None: 0.0} if level in ("L0", "L0long", "native") else target_effects(C, org, level)
+    if level in ("L0", "L0long", "native"):
+        fx = {None: 0.0}
+    elif level in ("L1t", "L1p"):
+        fx = target_effects(C, org, "L1", eff=R.make_effects(C, "L1", typed=level == "L1t", pooled=level == "L1p"))
+    else:
+        fx = target_effects(C, org, level.rstrip("x"))
     for name in models:
         f = Path(folder) / f"{target}_{name}_{level}.npz"
         if not f.exists():
@@ -96,4 +101,7 @@ if __name__ == "__main__":
         if target == "energy":
             convert(folder, target, "L0long", SMALL, org, C)
             convert(folder, target, "native", SMALL, org, C)
+            convert(folder, target, "L1t", SMALL, org, C)
+            convert(folder, target, "L1p", SMALL, org, C)
+            convert(folder, target, "L2x", ("chronos2", "chronos3s"), org, C)
             print(json.dumps({a: tuned(folder, a, org, C) for a in ("L2", "native")}, indent=1))

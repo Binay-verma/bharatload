@@ -3,6 +3,7 @@
 python fm_gpu.py INPUTS OUTDIR SHARD NSHARDS [LIMIT_ORIGINS]
 
 Zero-shot arms: L0 (demand only), L0long (the same with the whole known history), L1, L2, L3 (stage-1 effects taken out),
+L1t and L1p (typed flags only, public holidays only), L2x (as L2, the 40 series of one origin seen together),
 native (temperature and public holiday given to the model as covariates).
 Fine-tuned arms (Chronos-2 only): retrained every half-year on days before the first origin of that half-year. Which of four
 settings is used is decided by a fixed rule on 2021-2022 data: the lowest mean absolute log error over horizons 1 to 14.
@@ -29,7 +30,8 @@ JOBS = ([(m, "energy", a, "q") for a in ("L0", "L2") for m in SMALL] + [(m, "ene
         + [(m, "peak", "L0", "m") for m in SMALL] + [(m, "peak", "L2", "q") for m in SMALL] + [(m, "peak", "L1", "m") for m in SMALL]
         + [(m, "energy", "L3", "m") for m in SMALL] + [(m, "energy", "native", "m") for m in SMALL]
         + [("chronos3b", "energy", a, "m") for a in ("L0", "L2")] + [("chronos3l", "energy", a, "m") for a in ("L0", "L2")]
-        + [(m, "energy", "L0long", "m") for m in SMALL])
+        + [(m, "energy", "L0long", "m") for m in SMALL] + [(m, "energy", a, "m") for a in ("L1t", "L1p") for m in SMALL]
+        + [(m, "energy", "L2x", "q") for m in ("chronos2", "chronos3s")])
 TUNE = {"full_1e-6": dict(finetune_mode="full", learning_rate=1e-6), "full_1e-5": dict(finetune_mode="full", learning_rate=1e-5),
         "lora_1e-5": dict(finetune_mode="lora", learning_rate=1e-5), "lora_1e-4": dict(finetune_mode="lora", learning_rate=1e-4)}
 STEPS, TUNE_BATCH = int(os.environ.get("TUNE_STEPS", 1000)), int(os.environ.get("TUNE_BATCH", 64))
@@ -66,7 +68,7 @@ class Inputs:
             for i, t in enumerate(self.org):
                 out[i] = Y[t - CTX + 1:t + 1].T
         else:
-            W = self.unpack(f"{target}_{arm}")
+            W = self.unpack(f"{target}_{arm.rstrip('x')}")
             for i in range(len(self.org)):
                 b, k = divmod(i, EVERY)
                 out[i] = W[b, k:k + CTX].T
@@ -83,24 +85,51 @@ class Inputs:
         return past.reshape(-1, 2, CTX), fut.reshape(-1, 2, H)
 
 
-def load(name, device):
-    path = os.environ.get("MODELS")
-    src = os.path.join(path, os.path.basename(REPO[name])) if path else REPO[name]
+def revision(name):
+    """Commit of the weights on the Hugging Face hub, for the record."""
+    try:
+        from huggingface_hub import HfApi
+        return HfApi().model_info(REPO.get(name, REPO["chronos2"])).sha
+    except Exception:
+        return None
+
+
+def fetch(name, have={}):
+    """Folder with the weights: a local copy (MODELS) or a download, tried again when the hub is busy."""
+    if os.environ.get("MODELS"):
+        return os.path.join(os.environ["MODELS"], os.path.basename(REPO[name]))
+    if name not in have:
+        from huggingface_hub import snapshot_download
+        for k in range(12):
+            try:
+                have[name] = snapshot_download(REPO[name], allow_patterns=["*.json", "*.safetensors"])
+                break
+            except Exception as e:
+                print("download of", REPO[name], "failed, waiting", repr(e)[:200], flush=True)
+                time.sleep(60)
+        else:
+            raise RuntimeError("could not download " + REPO[name])
+    return have[name]
+
+
+def load(name, device, cross=False):
+    """cross: series of one call share information; only ever used with the 40 series of a single origin."""
+    src = fetch(name)
     if name == "chronos2":
         from chronos import Chronos2Pipeline
         m = Chronos2Pipeline.from_pretrained(src, device_map=device)
         ix = [list(np.round(m.quantiles, 4)).index(round(float(l), 4)) for l in LEVELS]
-        return lambda x, bs: np.stack([o[0].float().cpu().numpy()[ix].T for o in m.predict(x, prediction_length=H, batch_size=bs, cross_learning=False)])
+        return lambda x, bs: np.stack([o[0].float().cpu().numpy()[ix].T for o in m.predict(x, prediction_length=H, batch_size=bs, cross_learning=cross)])
     if name.startswith("chronos3"):
         from chronos import Chronos3Pipeline
         m = Chronos3Pipeline.from_pretrained(src, device_map=device)
         ix = [list(np.round(m.quantiles, 4)).index(round(float(l), 4)) for l in LEVELS]
         return lambda x, bs: np.stack([o[0].float().cpu().numpy()[ix].T for o in m.predict(
-            x, prediction_length=H, batch_size=bs, cross_learning=False, symmetric_averaging=False, context_upsampling=False,
+            x, prediction_length=H, batch_size=bs, cross_learning=cross, symmetric_averaging=False, context_upsampling=False,
             clip_nonnegative=False, snap_integers=False)])
     from timesfm3 import ModelConfig, TimesFM3Evaluator
     m = TimesFM3Evaluator(ModelConfig(checkpoint_path=src, device=device, per_core_batch_size=128 if device != "cpu" else 32,
-                                      local_files_only=bool(path)))
+                                      local_files_only=True))
 
     def f(x, bs):
         if isinstance(x[0], dict):
@@ -209,11 +238,10 @@ def main(inputs, outdir, shard, nshards, limit=None):
         if (time.time() - START) / 3600 > BUDGET_H:
             print("time budget reached before", f_out, flush=True); break
         t0 = time.time()
-        src2 = os.path.join(os.environ["MODELS"], "chronos-2") if os.environ.get("MODELS") else REPO["chronos2"]
         if name in ("tune", "tuned"):
             try:
                 model, have = None, None; torch.cuda.empty_cache() if device == "cuda" else None
-                bs = 512 if device == "cuda" else 64
+                bs, src2 = 512 if device == "cuda" else 64, fetch("chronos2")
                 if name == "tune":
                     r = tune_job(I, arm, device, src2, bs)
                     json.dump(r, open(os.path.join(outdir, f"tune_{arm}.json"), "w"))
@@ -223,7 +251,7 @@ def main(inputs, outdir, shard, nshards, limit=None):
                     setting, score = choice(outdir)
                     sel, Q, ref = tuned_job(I, a, int(k), device, src2, bs, setting)
                     np.savez_compressed(f_out, sel=sel, setting=setting, score=json.dumps(score), **pack_forecast(Q, ref))
-                log.append(dict(file=os.path.basename(f_out), seconds=round(time.time() - t0, 1), device=device))
+                log.append(dict(file=os.path.basename(f_out), seconds=round(time.time() - t0, 1), device=device, weights=revision(name)))
             except Exception as e:
                 print("FAILED", name, arm, repr(e)[:800], flush=True); log.append(dict(file=os.path.basename(f_out), error=repr(e)[:800]))
                 if name == "tune":                       # tells the other process not to wait for this setting
@@ -232,9 +260,10 @@ def main(inputs, outdir, shard, nshards, limit=None):
             print(log[-1], flush=True)
             continue
         try:
-            if have != name:
+            cross = arm.endswith("x")
+            if have != (name, cross):
                 model = None; torch.cuda.empty_cache() if device == "cuda" else None
-                model, have = load(name, device), name
+                model, have = load(name, device, cross), (name, cross)
             hist = I.histories(target, arm)
             n_org = len(I.org)
             if LAST_ORIGINS and arm not in ("L0long", "native"):       # a computer without a GPU: only the latest origins
@@ -248,16 +277,18 @@ def main(inputs, outdir, shard, nshards, limit=None):
                 X = list(hist)
             bs = {"chronos3l": 128, "chronos3b": 256}.get(name, 512) if device == "cuda" else 64
             out, step = [], 8192 if device == "cuda" else 256
+            if cross:
+                bs = step = I.S                       # one origin at a time, so nothing from a later day can leak in
             for i in range(0, len(X), step):
                 out.append(model(X[i:i + step], bs).astype(np.float32))
-                if i == 0 or (i // step) % 4 == 3:
+                if i == 0 or (i // step) % (400 if cross else 4) == 3:
                     print(f"{name} {target} {arm}: {min(i + step, len(X))}/{len(X)} after {time.time() - t0:.0f} s", flush=True)
             Q = np.log(np.maximum(np.concatenate(out), 1e-6)).reshape(n_org, I.S, H, 9)
             d = pack_forecast(Q, np.log(np.array([h[-1] for h in hist], float)).reshape(n_org, I.S))
             if keep != "q":
                 d.pop("E")
             np.savez_compressed(f_out, **d)
-            log.append(dict(file=os.path.basename(f_out), seconds=round(time.time() - t0, 1), device=device, bad=d["bad"]))
+            log.append(dict(file=os.path.basename(f_out), seconds=round(time.time() - t0, 1), device=device, bad=d["bad"], weights=revision(name)))
         except Exception as e:                    # one failing arm must not stop the others
             print("FAILED", name, target, arm, repr(e)[:500], flush=True)
             log.append(dict(file=os.path.basename(f_out), error=repr(e)[:500])); model, have = None, None

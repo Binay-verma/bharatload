@@ -24,7 +24,9 @@ def pack(a):
 
 def adjusted(C, org, level):
     n = C.n
-    if level == "L3":
+    if level in ("L1t", "L1p"):                # one festival encoding only
+        eff = R.make_effects(C, "L1", typed=level == "L1t", pooled=level == "L1p")
+    elif level == "L3":
         we = {s: np.concatenate([C.hinges("perfect")[s], extra_features(C, "perfect")[s]], 1)[:n] for s in C.names}
         eff = core.Effects(C.ly, C.typed[:n], {s: C.pooled[s][:n] for s in C.names}, we, **R.EFFECTS)
     else:
@@ -59,7 +61,7 @@ def main(path):
         org = R.origins(C)
         q, lo, hi = pack(C.ly.to_numpy()[None])
         z[f"{target}_raw"], z[f"{target}_raw_lo"], z[f"{target}_raw_hi"] = q, lo, hi
-        for level in ("L1", "L2", "L3") if target == "energy" else ("L1", "L2"):
+        for level in ("L1", "L2", "L3", "L1t", "L1p") if target == "energy" else ("L1", "L2"):
             q, lo, hi = pack(adjusted(C, org, level))
             z[f"{target}_{level}"], z[f"{target}_{level}_lo"], z[f"{target}_{level}_hi"] = q, lo, hi
         if target == "energy":
