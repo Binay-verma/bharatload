@@ -9,3 +9,11 @@
   therefore safer release date stays in use for the comparison of days before and after.
 - 25 December 2026, 20:45 IST. The local back-tests were restarted with one processor per job. LightGBM gives identical forecasts with one and
   two threads (checked on 20,000 rows).
+- 25 December 2026, 21:25 IST, after the ridge and LightGBM results for energy had been seen (level L2), before any result of a foundation model or of
+  the combination for a day after 2022. Added as exploratory, outside the protocol: (1) a second weather model (ECMWF, archived from February 2024, one
+  place in each of 23 states) alone and averaged with the GFS, scored on days from July 2024 (`explore.py weather, shifts, gbm`); (2) LightGBM trained on
+  archived temperature forecasts where they exist (`explore.py gbmfc`); (3) weights of the combination fitted on the last 365 days (`secondary.py weights`);
+  (4) a comparison with the errors that three open projects report for the same series and periods (`secondary.py published`); (5) a table and a figure of the
+  effects that stage 1 has learnt (`secondary.py effects`). The primary tests and the main system stay as they were.
+- 25 December 2026, 21:12 IST. A wrong label in `data/ops_v1/festival_dates.csv` was corrected (the column `source` called the dates of the two Eid festivals
+  "fixed date"; they come from the library). No date and no variable changed.
