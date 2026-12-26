@@ -1,0 +1,62 @@
+# BharatLoad
+
+Day-ahead to 14-day forecasts of the daily electricity demand (energy and peak) of India, its five regions and 34 state-level areas, made from public data only.
+
+BharatLoad is the mean of three forecasts on the log scale: a two-stage ridge regression, gradient-boosted trees (LightGBM), and the mean of three pretrained foundation models
+(Chronos-2, TimesFM-3.0, Chronos-3-small) that receive the effects of temperature and festivals through the regression. The three foundation models are the work of
+their authors and are used without training.
+
+This repository holds the data, the code, the rules and the results of the study "Short-term electricity demand forecasting for all Indian states using archived
+weather forecasts and festival calendars".
+
+## Results of the back-test, 1 January 2023 to 24 December 2026
+
+Mean absolute percentage error:
+
+| Series | 1 day ahead | 2 days (day-ahead) | 7 days | 14 days | same weekday of last week, day-ahead |
+|---|---|---|---|---|---|
+| Energy, mean of 34 areas | 3.1 | 4.0 | 5.6 | 6.6 | 7.8 |
+| Energy, India | 0.9 | 1.4 | 2.6 | 3.4 | 4.0 |
+| Peak, mean of 34 areas | 3.2 | 3.8 | 5.2 | 6.1 | 7.1 |
+| Peak, India | 1.3 | 1.6 | 2.8 | 3.6 | 4.1 |
+
+For the energy of India, BharatLoad has a day-ahead error of 1.37 % on 1,125 days with a published error of Grid-India, which has 1.92 %.
+For the 96 quarter hours of the next day the errors are 1.96 and 2.55 % (293 days).
+
+Every forecast uses only what was known on the forecast day, including archived weather forecasts. The error of Grid-India is taken from its daily notes, which do not define it.
+
+## A new forecast every day
+
+An automatic job ([daily_forecast.yml](.github/workflows/daily_forecast.yml)) reads the newest report and weather forecast every day, writes a forecast for the next 14 days to
+`data/ops_v1_daily/` and scores the earlier ones (`scores.csv`, `summary.csv`). The rules of a test on the days from January to June 2027 are in
+[PROSPECTIVE_2027.md](docs/ops_v1/PROSPECTIVE_2027.md) and were registered on OSF before the first of these days: <https://osf.io/ts653>.
+
+## Where things are
+
+| Folder | Content |
+|---|---|
+| `docs/ops_v1/` | `PROTOCOL.md` (rules, fixed before the test period was scored), `PROTOCOL_CHANGES.md` (all later changes), `DEVELOPMENT.md` (what was tried before), `HOW_TO_RUN.md` |
+| `data/ops_v1/` | demand of every area from 2018 on with a log of repairs, festival calendar to 2027, temperatures and archived forecasts, `source/SOURCES.json` |
+| `src/ops_v1/` | all programs |
+| `results/ops_v1/` | all tables, the forecasts of the system and its members, the quarter hours |
+| `data/ops_v1_daily/` | the daily forecasts since 25 December 2026 |
+
+To check the main numbers without running any model (about one minute):
+
+    pip install -r docs/ops_v1/requirements-daily.txt
+    python src/ops_v1/check_numbers.py
+
+## Read a forecast
+
+`data/ops_v1_daily/forecast_DATE.csv` has one line per area, day and quantity: `forecast` (GWh or MW), the 80 % range `low10` to `high90`, and `made`, the time at which it was made.
+DATE is the last day whose demand was known.
+
+## Licences
+
+- Code: MIT (see `LICENSE`).
+- Demand data and everything derived from them: CC BY-SA 4.0, because they come from [Grid-Sentinel](https://github.com/HalcyonVector/Grid-Sentinel), which reads the daily reports of Grid-India.
+- State energy for 2013 to 2024 from Hunt and Bloomfield (Zenodo, [10.5281/zenodo.14983362](https://doi.org/10.5281/zenodo.14983362)): CC BY 4.0.
+- Weather data: [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0.
+- The weights of the foundation models are not in this repository. TimesFM-3.0 may be used for non-commercial purposes only.
+
+The history of the commits is the one of the private working repository, reduced to the files shown here. `docs/COMMITS.csv` gives the original commit identifiers.

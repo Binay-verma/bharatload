@@ -1,0 +1,70 @@
+original_commit,commit_here,time,message
+eb6e9b0b9cc8c4dcc0778cc82d3af65b1dd8d223,d05da2f996370182cffb3047cb948aef1053a6b3,2026-10-30T05:17:43+00:00,Preserve TSFM India project and completed research checkpoints
+016174eb9d9bb1801346cfafe731b5673c8fa840,101daad019f55bced473d118c0b09668ed5afe11,2026-12-25T20:14:58+05:30,"Forecasting study ops_v1: data, models and protocol, before any score after 2022"
+56542be66bff19bee50ec5c25b9857b4b369d1ed,7f80f87c1b241f2b55f3fc9bce4979687b3e7897,2026-12-25T20:15:21+05:30,Queue for the back-tests; ridge with one festival encoding
+f7a42302280ad4542c85530b7fa12954b6430fcc,1ac035053d4882b7bf2f25982921844a611131b8,2026-12-25T20:16:08+05:30,"Script of the seven primary tests, before any score after 2022"
+6fa1ce64f8053c62bc60101740fe11e657bb3688,aec3b8eb48c95de29e6fbf5132dc7e2394b8d2ad,2026-12-25T20:25:00+05:30,"GPU runs: more secondary arms, safer downloads"
+cb2162a144d30f4d6f96b1c8d4c8d5661cfff0fb,69b0e1ec38c254eb8e7cd3e3e9e914e838a4db11,2026-12-25T20:38:22+05:30,GPU notebook as sent to Kaggle
+6d272e353e875721528cd358c9a9e32e83b1e802,e63d7555846a6afe23791d922a9f5bb2d01f672b,2026-12-25T20:44:41+05:30,Threads by environment variable; live forecast script; ECMWF option
+81088248106d4a64d5c94b405432e38b1f00db6a,7c7f76f656b31b8bd067a75ba4b0f16f56bf306a,2026-12-25T20:51:40+05:30,"Secondary analyses, first figure, first text of the paper"
+337f6c95bedf300f7d2788d503013869957b8945,7afb4e51428634303e4c7d3970f2dbd1311e7b4c,2026-12-25T21:04:22+05:30,"Faster range computation, figure functions, system figure"
+04a6b4776d347179bb0c5baddb6a9d9a2543e6f7,9bbc92a60ac7f860692f9f4deac8b24ac75a6941,2026-12-25T21:14:18+05:30,"Paper builder, references, supplement text, figure of the learnt effects"
+119d124432d8bf7df7380d7e2a69d01922a228b3,30f37cead2836461cbe7b75448a4cd0edf1d2249,2026-12-25T21:29:12+05:30,"Independent check script, comparison with open projects, second weather model (exploratory), research review"
+93dbefad0793e8ceef9ef0af22f6db7259e32973,476f1775df831ccea59d4df4fc2b50b4fd6e2fb9,2026-12-25T21:31:56+05:30,Protocol changes: exploratory additions listed
+afb1e7d65df6808b3d6e7e9214835234079e5ee8,41317a29bb72359a685287b25e78955f463cd774,2026-12-25T21:58:42+05:30,Exponential smoothing baseline: keep the weekday of the window when the states are updated (code error)
+df06101ebb745a5eacd0a1c08175de750f688493,8c6cad12ca8b05b4d60daf3829ce0c23a3711f91,2026-12-25T22:14:00+05:30,"Research review (Word, PDF); table layout in the Word files"
+b4f49c50a2099a5a0eaff3561fdbc9c75333109f,28b496e0e908d05272b80b46b87dac98e49ac57d,2026-12-25T22:38:28+05:30,"Results text: effects, weather, festivals (numbers from tables)"
+d44e38819810c55656c511fcb3a2d851918fb252,9c72a3f056560de72e1e063f346a1f8c4d309dc7,2026-12-25T22:48:15+05:30,"Level L3 (rain, humidity, sunshine): code, tested with made-up forecasts"
+0e916ef57ae47736bf33f9143418a3ccf49b1e78,06c6c9a088898af0cab77995c446530baca89f9d,2026-12-25T23:21:07+05:30,Discussion draft; peak error of the grid operator as a second comparison
+c57997d1e8c065f80708c92e8aa086c61ad1efca,d3c876d0f798d274aaebda880664230fdf3cf18d,2026-12-25T23:57:12+05:30,"Paper builder: column widths, units, system figure; text of states and operator sections"
+880ebfe4d425d0b7cdb58f30238d6100a63e3f02,ab4c4252370ffff72d8fa59b1c94db006ce43516,2026-12-26T00:31:44+05:30,"Exploratory analysis functions, restructured supplement, table layout, Word files that pass the format check, how-to-run file"
+a7beebe02c5ede2c88b47d56315ab8766f1dbd37,cadfaceed97ac5dbe0c6ad11b0588bcad44e455c,2026-12-26T00:59:52+05:30,Stricter no-future test with foundation-model inputs; small copies of the main forecasts
+15c63bd4ac913e3102f835813eb92041292edcbc,ed1db45527b2aecdaa98de3b5d31bddb4989dede,2026-12-26T01:00:06+05:30,Small forecast copies: level L2star may have gaps at the end
+658d3ee3331d5f97f4102df3ffe1154c5e5f33cc,63c9e48e82d47720ce19a1e317cee49c5ea31ab6,2026-12-26T01:10:03+05:30,Live forecast from files with the latest origins only
+22e3514afb9a59e2003dab36ae347325d8120942,0f216479bd659a6cae9b3f316df0787a3be4e9d1,2026-12-26T01:20:14+05:30,Protocol changes: exploratory additions of 26 December
+b5571e16c3a8465c8ec3b0c0236c7bf0b243bc8c,eee1c2808a95c087cc1524a2a3b629be353a3a37,2026-12-26T01:27:29+05:30,Exploratory: recurrent network as fourth member (analysis and table)
+e2c95993f317b930157bbe7aef9754aeed7923b5,3ce530e53faf65acde8ad45a5b3db36fa46fb741,2026-12-26T02:10:54+05:30,GPU results complete; note on the fine-tuning settings
+4ce541cda47ae702ae5d6793fd826aca0e0b6141,aa9c799edbb00979f008ad7df246dc8b68f11a9e,2026-12-26T02:14:19+05:30,Live forecast for 25 December 2026 to 7 January 2027 (made before any of these days was published); seven primary tests and accuracy tables
+b5a5dc88402450cc6ce45bb847ce73a117f0ce19,e2039b2c4d7d8d0a827e2bcdf3056c15315da47f,2026-12-26T02:21:57+05:30,Secondary result tables with the foundation models
+9e45f670fecc8193238f511770b3863409d8efa0,84f65f8f815f74c98997ab1eafc1b7514ef2276a,2026-12-26T02:25:38+05:30,"Results, discussion, abstract with the final numbers; Figures 4 to 9"
+60774e839eb1944b9fc114d12f549b0214c76eb1,30e3a545fa765f77961fda302b3c7e2b7b5d7fc8,2026-12-26T02:26:40+05:30,Figure 4 with the distance of the single models; text
+c6bb95c2e992d6dbce3a00b6c0df75c7343c26ed,cdb1781155c94c9c65d27efc83f4bb41bb1b8681,2026-12-26T02:26:46+05:30,Correct the time of one entry
+b0c6077ff1c9219d6199c4d5e04cc832f1098d27,9b5cce6971b68986e44549690f37cbaf67bc56b3,2026-12-26T02:34:38+05:30,Level L3: analysis and tables prepared
+bc687c955a5a78d12a37b8b0d93094ec4ac4140c,3ed03f53d2384f8d1cf64ee6f81bebf8a4228df5,2026-12-26T02:51:56+05:30,Days with large errors and rain; small corrections of text and references
+dfefb35de0486c9ffd188f4ab2bb9b7485841f32,052ee559bb3c3d9b334b1e5ad4e79c36f60321c5,2026-12-26T04:22:09+05:30,Long runs can continue after an interruption (KEEP_PARTS); text corrections
+5b8fc31db6539bf9e70011dfe74ec095bacea873,20f21be45918fd02f8d99726a90ebf7179d7f884,2026-12-26T04:30:53+05:30,"Members of the combination, ranges that follow recent errors, code for a longer history, regulator's order of 2025"
+af59d045c65f40297c4afa475dfe05923d69fde9,cc52cfa400701f1ef6d4cc651f7f1d7408f41e15,2026-12-26T04:39:11+05:30,"Benchmark regression, other error measures, check of the temperature effect against a published value, evidence on rain"
+ccb2f081c2500ed393b41ea3eceb76b7e8b72555,1330973b5c5f697847e81b5aa181cd8ec5bf9d35,2026-12-26T05:10:36+05:30,"Exploratory comparisons with real forecasts: second weather model, training on forecasts, members, ranges"
+d5335b5e886939a379fdf21d27af5da27c6453b6,6beee02216efcf6c65fde481862524fcac9c07ca,2026-12-26T05:15:33+05:30,Run guide updated
+296a6c608d527c93f68d6de1e4f1329a55f6e355,24b6cd70e4b591981f044acaab2a3cedcd792602,2026-12-26T05:56:27+05:30,"Extension to quarter hours: protocol, data and code, before any forecast of the test period"
+144be7b3660e55e825d91e3beb252a9abac28f2e,a7fbeb57cd8fa712f838e724fd48c354dccc0705,2026-12-26T06:20:40+05:30,"Quarter hours of the next day: results, tables, figure and text; hourly check for the regions prepared"
+0200d623d5740fed83d21738b5867dd60b71c250,4c1ac6332bfff7a9bab486f32dc5f65e8d53f8cf,2026-12-26T06:24:00+05:30,"All additions in one system: rule and code, before the results of level L3"
+2912ed1619cdfc99925997aaebe63a8e5d7f018e,9405b6bb7e9f565611ddd8a7c30889cc8d961f63,2026-12-26T06:27:28+05:30,"Figure of the results by area, model confidence set, figures renumbered"
+0fe553bb9a831212aecb97873efecd22c57c3fc9,49a0c868cde7e362ee2fc93cd8413be7df2e6956,2026-12-26T06:42:00+05:30,"Archived forecasts of rain, humidity and sunshine for level L3; accuracy tables with the network at level L1"
+9a8a03211b6cdab1e059520d60b56a0a8aa4ebb0,314d1a51a9ca63e9277e1b6cfb65040117ab6192,2026-12-26T06:53:54+05:30,Script for a new forecast every day; small copies of the main forecasts
+a92f7e8d3005f877bf016c82de94028745d835ff,c010a58ac1236c16ae2d60896b57f176685eca8b,2026-12-26T07:01:44+05:30,"Run guide: quarter hours, all additions, daily forecast"
+65a1ac3203d07752fbfdb65bbe44524dae2d35ae,be6a33dee370b7bf119af5942c47d7d43315536b,2026-12-26T07:06:17+05:30,Longer history: rule before the results
+1c17a060148f0ca98c2b1359e0080bd29288baaa,fb85d740ad900125613d554c29cc09bbd1ffccc7,2026-12-26T09:25:22+05:30,"Rain, humidity and sunshine, and all additions in one system: results and text"
+012db93393c4a42b9b0989ad0f8117b0dee9c926,d7bdd1a78d9de2be16a7b4fa71645add39004fa0,2026-12-26T09:32:51+05:30,"Paper, supplement, review and forecast with all results"
+b3e83e1bf085f23236f619d08c907f2e53479d82,33d3c03e236c362f2915c50e7d8e4025a679ba49,2026-12-26T09:43:48+05:30,"Audit: more leak tests, weather places, quarter hours with all additions, further published work"
+17fdb9f1de57d97156a732e5588b7d7b3ea9572a,c55b2155b8846d4a60892d98ccc6d580f8d2ab18,2026-12-26T09:56:06+05:30,"Audit: weekly estimates, reserves, code for a transformer trained on the Indian data"
+7932e857e1b88a3a59a5c0911bcbb1cfa2da411e,1bb8736f4056e0ce5da1e756cce9c0e656c3a49a,2026-12-26T09:58:43+05:30,"Independent check now covers quarter hours, level L3, all additions and weekly energy"
+0c9f48ef203c9b8fc1fd4a82d4f3ba828aedf168,0712b5ff9e84a2ee764c279619aa74b0b5339f96,2026-12-26T10:06:58+05:30,"Audit: official errors of seven state centres, 2 % target of the regulator, preliminary temperatures"
+e9cda2fa3fc2b3439d1fa95311f833286658a383,773330e7ee4b53ed1e06db10a0f27a5b335d9554,2026-12-26T10:08:42+05:30,Main numbers can be checked from the small copies of the forecasts in the repository
+4c1384ab6f6ac50c7a476170700fb5f2af9da9b1,5d029abd931dae0d9fd9dfc3c0610d118b9058cc,2026-12-26T10:12:03+05:30,"Transformer run in two halves, source of the operator's errors named"
+3273a02f42473e14af569399250def825037f0fe,2b382018387836a213ef8290b2ac5b7fa42b9a6b,2026-12-26T10:16:17+05:30,Live website and official state errors in paper and review; section on further comparisons split
+c4e1197068cb0ee9655c5c8a63ce305f0c989aad,11a5602eb1affafa9edf005cd5a2832141ce1291,2026-12-26T10:23:55+05:30,Hourly check on the five regions; fair reading of the official errors of the state centres
+0fd07b4c55833ab8e8a4b89fa21b4d47a8589bb2,f12dc84ffd9aeb16bd5d1b6ed661cd6d44fb37ca,2026-12-26T10:27:28+05:30,"Audit report, tables for longer history and transformer"
+1f0ec868a44afc3a072d0c1f06880af92f9859ef,e0062225fcadd8c5ed78224f46cfb02b73a209a7,2026-12-26T10:28:34+05:30,Days named by southern state centres in 2022
+6c1e8e018c7b3124cf446fe62079398d213de91f,ab0b67b5800782c02f6e7229fa2eb1bfc5815f38,2026-12-26T10:53:21+05:30,"Longer history (ridge and LightGBM), accuracy tables with more digits"
+5c6e65d8248808168ccdabdab01ce8110c9ec277,220a4e79933520f7b66e0e4d5e1f30463389157e,2026-12-26T11:26:32+05:30,Setting of the transformer chosen on 2021 to 2022; claim to be first removed
+bc3718f567ff8e7e0a3d7886e808822b7a2d6d96,d2d7075268eff6fd586d17daec57b53f0d062b5f,2026-12-26T12:32:42+05:30,"Transformer trained on the Indian data: back-test, tables and text"
+fa727e61443f2230ae6de3ebe3fe2c14516e4aa2,557c9cfa4ea6fdf818dbe6c570664904977a0956,2026-12-26T12:46:04+05:30,Second program also checks the transformer and the longer history; audit report lists corrected mistakes
+41a7aff5df214ec86f6a40b22f2e444e89da6a2b,eb11eee91b3190afe20cbc95c58e956449d1585a,2026-12-26T12:48:28+05:30,Log of the last steps of the audit
+6b272d811cb858eed31bf1679ba8d13174b62979,b3d4789824940f71761e54967f18a5ded76cc7e0,2026-12-26T19:20:45+05:30,First daily report scored: 25 December 2026
+398c18992db871abaf7b63de19b09cb57ce0201f,48ce22d9e0ffef4b6bd79c1bffd8ea524cdf71e2,2026-12-26T23:22:47+05:30,"Daily forecast job for GitHub, keeps working when the weather service does not answer"
+cf550f7c566e38d1bfc1e8937f5cb2b2be181b14,f6a482025b3311c48602be3a04aff2bac946b60c,2026-12-26T18:00:02+00:00,Automatic daily forecast and scores
+1ca4a2c57becbc862b42f4d16b79795de1bfc523,8c65bc77b1c802408e96e2e77d18042c26c04678,2026-12-26T23:41:02+05:30,"BharatLoad: name of the system, quarter hours of Delhi, errors of nine states, rules of the 2027 test"
+f218a9873b078486c7b55f6a84092545258c2110,1531495e969eaa0e2f039a6a88f76a2ae82bd7ff,2026-12-27T00:49:41+05:30,Rules of the 2027 test: refitting of ridge and LightGBM stated
+570dc6d9c090f055fd72ae5cf3fb58592c177288,cc7da47627ad84f371b31abe4a87f106d98dd4f9,2026-12-27T01:02:47+05:30,Prospective test registered on OSF: link in paper and audit report
+eaf97889289340a623f8d4739d50f0af2b3b460e,184ce64992f9ad22f9ce405c04cfcdcf2fa7a85b,2026-12-27T01:24:33+05:30,Daily forecast runs in the public repository

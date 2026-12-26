@@ -57,8 +57,7 @@ the long runs (`gru`, `explore.py gbm` and `gbmfc`, `long_history.py gbm`) store
 | `python src/ops_v1/daily.py` | loads the newest report and weather, makes a new 14-day forecast and scores all earlier ones; files in `data/ops_v1_daily`. Packages: `requirements-daily.txt`. `.github/workflows/daily_forecast.yml` runs it every day on GitHub |
 | `python src/ops_v1/prospective.py run` | the three tests on the daily forecasts for January to June 2027, rules in `PROSPECTIVE_2027.md`; `power` applies the same tests to the back-test |
 | `python src/ops_v1/pack_forecasts.py` | small copies of the main forecasts in `results/ops_v1/forecasts/`; the file says how to read them |
-| `python src/ops_v1/figures.py` | the figures |
-| `python src/ops_v1/paper.py` | paper and supplement as Word, PDF and LaTeX. Every number in the text is read from the tables; `numbers_used.csv` lists them |
+| `OPS_FIGURES=figures python src/ops_v1/figures.py` | the figures of the paper |
 
 ## 4. Words used in the file names
 
