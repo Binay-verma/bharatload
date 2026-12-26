@@ -31,33 +31,62 @@ def points():
     return p[p.tier == 1]
 
 
-def fetch(start="2024-01-01", end="2026-12-24"):
-    """One request per place, about 165 of the service's units each; waits so that the free limits (600 a minute) hold."""
+def ask(q, tries=5):
+    """One request; waits longer after every failure. Returns None when the service refuses."""
     import requests
-    out, names = [], [f"{v}_previous_day{k}" for v in HOURLY.values() for k in range(1, 8)]
-    done = pd.read_csv(RAW, parse_dates=["date"]) if RAW.exists() else None
-    for _, p in points().iterrows():
-        if done is not None and (done.area == p.area).any():
-            out.append(done[done.area == p.area]); continue
-        q = dict(latitude=p.lat, longitude=p.lon, hourly=",".join(names), models="gfs_seamless", timezone="Asia/Kolkata", start_date=start, end_date=end)
-        r = requests.get("https://previous-runs-api.open-meteo.com/v1/forecast", params=q, timeout=120)
-        if r.status_code != 200:
-            print(p.area, r.status_code, r.text[:300], flush=True); break
-        j = r.json()["hourly"]
-        h = pd.DataFrame({n: j[n] for n in names}, index=pd.to_datetime(j["time"]))
-        g = h.groupby(h.index.normalize())
-        n = g.count()
-        d = pd.DataFrame(index=n.index)
-        for v, c in HOURLY.items():
-            for k in range(1, 8):
-                x = f"{c}_previous_day{k}"
-                y = g[x].mean() if v == "rh" else g[x].sum() * (.0036 if v == "sun" else 1)
-                d[f"{v}_lead{k}"] = y.where(n[x] >= 22)
-        out.append(d.rename_axis("date").reset_index().assign(area=p.area))
-        pd.concat(out).round(3).to_csv(RAW, index=False)
-        print(p.area, len(d), "days, complete", round(float(d.notna().all(axis=1).mean()), 3), flush=True)
-        time.sleep(20)
-    return pd.concat(out)
+    for k in range(tries):
+        try:
+            r = requests.get("https://previous-runs-api.open-meteo.com/v1/forecast", params=q, timeout=180)
+        except requests.exceptions.RequestException as e:
+            print("  ", type(e).__name__, flush=True); time.sleep(20 * (k + 1)); continue
+        if r.status_code == 200:
+            return r.json()["hourly"]
+        print("  ", r.status_code, r.text[:200], flush=True)
+        if "aily" in r.text or "ourly" in r.text:                     # daily or hourly limit reached: come back later
+            return None
+        time.sleep(20 * (k + 1))
+    return None
+
+
+def one_place(p, q0, end, names, keep):
+    """All quarters of one place; every quarter is stored, so that an interrupted download goes on where it stopped."""
+    H = []
+    for a, b in zip(q0, q0[1:] + [pd.Timestamp(end) + pd.Timedelta(days=1)]):
+        f = keep / f"l3_{p.name}_{a.date()}.csv.gz"
+        if not f.exists():
+            j = ask(dict(latitude=p.lat, longitude=p.lon, hourly=",".join(names), models="gfs_seamless", timezone="Asia/Kolkata", start_date=str(a.date()), end_date=str((b - pd.Timedelta(days=1)).date())))
+            if j is None:
+                return None
+            pd.DataFrame({n: j[n] for n in names}, index=pd.DatetimeIndex(j["time"], name="time")).to_csv(f)
+            time.sleep(1.5)
+        H.append(pd.read_csv(f, index_col=0, parse_dates=True))
+    h = pd.concat(H)
+    g = h.groupby(h.index.normalize())
+    n = g.count()
+    d = pd.DataFrame(index=n.index)
+    for v, c in HOURLY.items():
+        for k in range(1, 8):
+            x = f"{c}_previous_day{k}"
+            y = g[x].mean() if v == "rh" else g[x].sum() * (.0036 if v == "sun" else 1)
+            d[f"{v}_lead{k}"] = y.where(n[x] >= 22)
+    print(p.area, len(d), "days, complete", round(float(d.notna().all(axis=1).mean()), 3), flush=True)
+    return d.rename_axis("date").reset_index().assign(area=p.area)
+
+
+def fetch(start="2024-01-01", end="2026-12-24"):
+    """Quarter by quarter, four places at a time (about 165 of the service's units per place)."""
+    import os
+    from concurrent.futures import ThreadPoolExecutor
+    from pathlib import Path
+    names = [f"{v}_previous_day{k}" for v in HOURLY.values() for k in range(1, 8)]
+    keep = Path(os.environ.get("KEEP_PARTS", core.DATA / "source"))
+    q0 = list(pd.date_range(start, end, freq="QS"))
+    with ThreadPoolExecutor(4) as pool:
+        out = list(pool.map(lambda p: one_place(p, q0, end, names, keep), [p for _, p in points().reset_index(drop=True).iterrows()]))
+    if any(d is None for d in out):
+        print("not complete:", sum(d is None for d in out), "places missing; run again"); sys.exit(1)
+    pd.concat(out).round(3).to_csv(RAW, index=False)
+    print("written", RAW.name)
 
 
 def build():
