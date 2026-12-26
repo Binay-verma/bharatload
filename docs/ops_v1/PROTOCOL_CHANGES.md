@@ -78,3 +78,6 @@
   (`named_days`; before the test period). All three compare forecasts that were already made.
 - 26 December 2026, 10:50 IST. Longer history: the planned shortcut for the foundation models (their old forecasts of the adjusted series plus the effects from the longer stage 1) was wrong, because the adjusted series
   itself depends on the effects; it gave an error 68 % larger than the main run. It was removed. In the comparison the foundation models now stay as they are, and only ridge and LightGBM use the demand from 2013 on.
+- 26 December 2026, 10:52 IST. The accuracy tables are stored with seven decimals instead of four, because a value of 0.56547 had been rounded twice and was printed as 0.566. No result changed.
+- 26 December 2026, 12:32 IST. Transformer: of the four settings, week tokens with two layers and width 64 had the lowest mean scaled error on the development period (0.843; recurrent network with one seed 0.836) and
+  was used in the back-test. It is less accurate than the recurrent network (day-ahead error 6.1 % higher), so the system with all additions keeps the recurrent network.
