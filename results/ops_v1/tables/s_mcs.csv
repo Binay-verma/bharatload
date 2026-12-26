@@ -1,0 +1,309 @@
+target,series,horizon,model,days,loss,p,in_set
+energy,areas,1,seasonal naive,1452,1.0653440048511578,0.0,False
+energy,areas,1,exponential smoothing,1452,0.516637456696264,0.0,False
+energy,areas,1,benchmark regression,1452,0.9241402084024061,0.0,False
+energy,areas,1,ridge,1452,0.4550982073804511,0.0,False
+energy,areas,1,LightGBM,1452,0.44547671154629925,0.0006,False
+energy,areas,1,recurrent network,1452,0.45200528514915567,0.0,False
+energy,areas,1,Chronos-2,1452,0.4519077114328975,0.0,False
+energy,areas,1,TimesFM-3.0,1452,0.4479568021606002,0.0,False
+energy,areas,1,Chronos-3-small,1452,0.45077739853720183,0.0,False
+energy,areas,1,FM,1452,0.44560961341291844,0.0006,False
+energy,areas,1,combination,1452,0.4325971818617708,1.0,True
+energy,areas,2,seasonal naive,1452,1.0662681172415203,0.0,False
+energy,areas,2,exponential smoothing,1452,0.7026946836688022,0.0,False
+energy,areas,2,benchmark regression,1452,0.9402310719011726,0.0,False
+energy,areas,2,ridge,1452,0.5806646198931109,0.0,False
+energy,areas,2,LightGBM,1452,0.5729144076240544,0.0152,False
+energy,areas,2,recurrent network,1452,0.5623987699684297,0.0152,False
+energy,areas,2,Chronos-2,1452,0.571298167273863,0.0014,False
+energy,areas,2,TimesFM-3.0,1452,0.5683736397933458,0.0152,False
+energy,areas,2,Chronos-3-small,1452,0.5691910112920848,0.0152,False
+energy,areas,2,FM,1452,0.5655186091823697,0.0152,False
+energy,areas,2,combination,1452,0.5530206733039189,1.0,True
+energy,areas,3,seasonal naive,1452,1.0667952997348928,0.0,False
+energy,areas,3,exponential smoothing,1452,0.8121978408467316,0.0,False
+energy,areas,3,benchmark regression,1452,0.9574850931954139,0.0,False
+energy,areas,3,ridge,1452,0.6528627865063007,0.0,False
+energy,areas,3,LightGBM,1452,0.6470406555375376,0.0016,False
+energy,areas,3,recurrent network,1452,0.6273260905734889,0.157,True
+energy,areas,3,Chronos-2,1452,0.6425518752910945,0.0006,False
+energy,areas,3,TimesFM-3.0,1452,0.6368040070917038,0.0016,False
+energy,areas,3,Chronos-3-small,1452,0.6389973267900463,0.0016,False
+energy,areas,3,FM,1452,0.6352233995703022,0.0016,False
+energy,areas,3,combination,1452,0.6222549258079825,1.0,True
+energy,areas,5,seasonal naive,1452,1.067392328433497,0.0,False
+energy,areas,5,exponential smoothing,1452,0.9556174985177402,0.0,False
+energy,areas,5,benchmark regression,1452,0.9876168712796243,0.0,False
+energy,areas,5,ridge,1452,0.7486876451405721,0.0,False
+energy,areas,5,LightGBM,1452,0.7358325561706962,0.0102,False
+energy,areas,5,recurrent network,1452,0.7164923153222184,0.4826,True
+energy,areas,5,Chronos-2,1452,0.7372190063370437,0.0,False
+energy,areas,5,TimesFM-3.0,1452,0.7281850669185743,0.0102,False
+energy,areas,5,Chronos-3-small,1452,0.7335688064804731,0.007,False
+energy,areas,5,FM,1452,0.7283117013381528,0.0102,False
+energy,areas,5,combination,1452,0.7133552399490134,1.0,True
+energy,areas,7,seasonal naive,1452,1.068012181646267,0.0,False
+energy,areas,7,exponential smoothing,1452,1.0392668929734812,0.0,False
+energy,areas,7,benchmark regression,1452,1.0122890478896058,0.0,False
+energy,areas,7,ridge,1452,0.8128264942863692,0.0,False
+energy,areas,7,LightGBM,1452,0.8033278253032498,0.0198,False
+energy,areas,7,recurrent network,1452,0.7767490544344395,0.8714,True
+energy,areas,7,Chronos-2,1452,0.8029608309756705,0.0,False
+energy,areas,7,TimesFM-3.0,1452,0.7918025581294608,0.0198,False
+energy,areas,7,Chronos-3-small,1452,0.7956547348252018,0.0198,False
+energy,areas,7,FM,1452,0.7917485877310202,0.0198,False
+energy,areas,7,combination,1452,0.7760317261212527,1.0,True
+energy,areas,10,seasonal naive,1452,1.2399051932924237,0.0,False
+energy,areas,10,exponential smoothing,1452,1.1358363262141682,0.0,False
+energy,areas,10,benchmark regression,1452,1.0462475884716984,0.0,False
+energy,areas,10,ridge,1452,0.8992746215949498,0.0,False
+energy,areas,10,LightGBM,1452,0.8888356387914372,0.013,False
+energy,areas,10,recurrent network,1452,0.8594485283472738,0.887,True
+energy,areas,10,Chronos-2,1452,0.8872838022933947,0.0,False
+energy,areas,10,TimesFM-3.0,1452,0.8742658111388627,0.013,False
+energy,areas,10,Chronos-3-small,1452,0.8779869792333626,0.013,False
+energy,areas,10,FM,1452,0.8736193196046674,0.013,False
+energy,areas,10,combination,1452,0.8587736599715732,1.0,True
+energy,areas,14,seasonal naive,1452,1.241075470038177,0.0,False
+energy,areas,14,exponential smoothing,1452,1.21202404155588,0.0,False
+energy,areas,14,benchmark regression,1452,1.084122071035962,0.0,False
+energy,areas,14,ridge,1452,0.9661002500782713,0.0,False
+energy,areas,14,LightGBM,1452,0.9524413617873871,0.057,False
+energy,areas,14,recurrent network,1452,0.926913660720664,0.2262,True
+energy,areas,14,Chronos-2,1452,0.955527306235505,0.0002,False
+energy,areas,14,TimesFM-3.0,1452,0.9376778212754464,0.057,False
+energy,areas,14,Chronos-3-small,1452,0.9444257896592474,0.057,False
+energy,areas,14,FM,1452,0.9387798103772548,0.057,False
+energy,areas,14,combination,1452,0.9201906443382982,1.0,True
+energy,India,1,seasonal naive,1451,1.0931309349445932,0.0,False
+energy,India,1,exponential smoothing,1451,0.3845176560911832,0.0,False
+energy,India,1,benchmark regression,1451,0.9289160122252279,0.0,False
+energy,India,1,ridge,1451,0.27140652153204703,0.0438,False
+energy,India,1,LightGBM,1451,0.27706189689469973,0.0438,False
+energy,India,1,recurrent network,1451,0.2958507030903098,0.0224,False
+energy,India,1,Chronos-2,1451,0.2861105708942298,0.0224,False
+energy,India,1,TimesFM-3.0,1451,0.2819759913821019,0.0224,False
+energy,India,1,Chronos-3-small,1451,0.29080970120669786,0.0042,False
+energy,India,1,FM,1451,0.27927249183315117,0.0224,False
+energy,India,1,combination,1451,0.2583112520509357,1.0,True
+energy,India,2,seasonal naive,1451,1.0942989219846717,0.0,False
+energy,India,2,exponential smoothing,1451,0.6212145387801531,0.0,False
+energy,India,2,benchmark regression,1451,0.955453147754836,0.0,False
+energy,India,2,ridge,1451,0.39909638671620423,0.1704,True
+energy,India,2,LightGBM,1451,0.4291729554275456,0.1704,True
+energy,India,2,recurrent network,1451,0.4199208154585167,0.1704,True
+energy,India,2,Chronos-2,1451,0.4175172087926469,0.1704,True
+energy,India,2,TimesFM-3.0,1451,0.4154335610367191,0.1704,True
+energy,India,2,Chronos-3-small,1451,0.4220547022008084,0.1704,True
+energy,India,2,FM,1451,0.4134361008851494,0.1704,True
+energy,India,2,combination,1451,0.3890411266134598,1.0,True
+energy,India,3,seasonal naive,1451,1.0950520007343032,0.0,False
+energy,India,3,exponential smoothing,1451,0.769865604433558,0.0,False
+energy,India,3,benchmark regression,1451,0.9862015829094234,0.0,False
+energy,India,3,ridge,1451,0.4849835367878458,0.403,True
+energy,India,3,LightGBM,1451,0.5375787524077599,0.0542,False
+energy,India,3,recurrent network,1451,0.5115565741854995,0.153,True
+energy,India,3,Chronos-2,1451,0.5125696162731515,0.0916,False
+energy,India,3,TimesFM-3.0,1451,0.5059695978997018,0.1356,True
+energy,India,3,Chronos-3-small,1451,0.5112448979815856,0.0916,False
+energy,India,3,FM,1451,0.5039026482832691,0.153,True
+energy,India,3,combination,1451,0.47865807936234883,1.0,True
+energy,India,5,seasonal naive,1451,1.0959105702524656,0.0,False
+energy,India,5,exponential smoothing,1451,0.9818051766343941,0.0,False
+energy,India,5,benchmark regression,1451,1.0364795178273938,0.0,False
+energy,India,5,ridge,1451,0.6171656169007332,0.5964,True
+energy,India,5,LightGBM,1451,0.6522602318264541,0.2178,True
+energy,India,5,recurrent network,1451,0.6385510899253185,0.3266,True
+energy,India,5,Chronos-2,1451,0.668178766452424,0.0066,False
+energy,India,5,TimesFM-3.0,1451,0.6490803979089591,0.2178,True
+energy,India,5,Chronos-3-small,1451,0.6561294262461427,0.1726,True
+energy,India,5,FM,1451,0.6514735004503845,0.1726,True
+energy,India,5,combination,1451,0.6125362783559585,1.0,True
+energy,India,7,seasonal naive,1451,1.096572300395724,0.0,False
+energy,India,7,exponential smoothing,1451,1.0965777375935912,0.0,False
+energy,India,7,benchmark regression,1451,1.0840919542462293,0.0,False
+energy,India,7,ridge,1451,0.7114076647750968,1.0,True
+energy,India,7,LightGBM,1451,0.7685048287184476,0.1368,True
+energy,India,7,recurrent network,1451,0.7295065585086172,0.5594,True
+energy,India,7,Chronos-2,1451,0.78310100085043,0.0012,False
+energy,India,7,TimesFM-3.0,1451,0.7630046133119494,0.1266,True
+energy,India,7,Chronos-3-small,1451,0.7537068992263405,0.1368,True
+energy,India,7,FM,1451,0.7600845841801697,0.1266,True
+energy,India,7,combination,1451,0.7115654016433022,0.9892,True
+energy,India,10,seasonal naive,1451,1.3152053610271057,0.0,False
+energy,India,10,exponential smoothing,1451,1.232258535396157,0.0,False
+energy,India,10,benchmark regression,1451,1.165371713089217,0.0,False
+energy,India,10,ridge,1451,0.8725670328562726,0.942,True
+energy,India,10,LightGBM,1451,0.905410157084404,0.404,True
+energy,India,10,recurrent network,1451,0.8727298137709917,0.942,True
+energy,India,10,Chronos-2,1451,0.9532730653398539,0.0,False
+energy,India,10,TimesFM-3.0,1451,0.9228689004672588,0.0754,False
+energy,India,10,Chronos-3-small,1451,0.8978342682078683,0.404,True
+energy,India,10,FM,1451,0.9173563855155059,0.0642,False
+energy,India,10,combination,1451,0.8634605048502149,1.0,True
+energy,India,14,seasonal naive,1451,1.3165819045448377,0.0004,False
+energy,India,14,exponential smoothing,1451,1.3165571851529887,0.0004,False
+energy,India,14,benchmark regression,1451,1.2511752596062422,0.0004,False
+energy,India,14,ridge,1451,0.9832677535760355,0.5794,True
+energy,India,14,LightGBM,1451,0.9991558291342462,0.57,True
+energy,India,14,recurrent network,1451,0.9667508301289729,0.8658,True
+energy,India,14,Chronos-2,1451,1.0791643865029847,0.0004,False
+energy,India,14,TimesFM-3.0,1451,1.0458388507264824,0.027,False
+energy,India,14,Chronos-3-small,1451,1.0066371859768635,0.5592,True
+energy,India,14,FM,1451,1.0343920115552427,0.0362,False
+energy,India,14,combination,1451,0.9612426657140472,1.0,True
+peak,areas,1,seasonal naive,1452,1.0581090101343598,0.0,False
+peak,areas,1,exponential smoothing,1452,0.5735418791041637,0.0,False
+peak,areas,1,benchmark regression,1452,0.9533871699236466,0.0,False
+peak,areas,1,ridge,1452,0.5127893733510898,0.0,False
+peak,areas,1,LightGBM,1452,0.503052532630778,0.0002,False
+peak,areas,1,recurrent network,1452,0.5108758633293016,0.0,False
+peak,areas,1,Chronos-2,1452,0.5045141620285647,0.0,False
+peak,areas,1,TimesFM-3.0,1452,0.5026562714172438,0.0,False
+peak,areas,1,Chronos-3-small,1452,0.5043632720546777,0.0,False
+peak,areas,1,FM,1452,0.499399407601387,0.0002,False
+peak,areas,1,combination,1452,0.48920223886269254,1.0,True
+peak,areas,2,seasonal naive,1452,1.058901700586953,0.0,False
+peak,areas,2,exponential smoothing,1452,0.7233869764171368,0.0,False
+peak,areas,2,benchmark regression,1452,0.9690959860916993,0.0,False
+peak,areas,2,ridge,1452,0.6121710737992341,0.0,False
+peak,areas,2,LightGBM,1452,0.6043344540341112,0.0452,False
+peak,areas,2,recurrent network,1452,0.5989406615513739,0.0452,False
+peak,areas,2,Chronos-2,1452,0.6009644316387698,0.0452,False
+peak,areas,2,TimesFM-3.0,1452,0.5997893391881776,0.0452,False
+peak,areas,2,Chronos-3-small,1452,0.6009041615952437,0.0452,False
+peak,areas,2,FM,1452,0.5963219418227731,0.0452,False
+peak,areas,2,combination,1452,0.585187395174966,1.0,True
+peak,areas,3,seasonal naive,1452,1.0593654544043103,0.0,False
+peak,areas,3,exponential smoothing,1452,0.8191891819503372,0.0,False
+peak,areas,3,benchmark regression,1452,0.9826384021196041,0.0,False
+peak,areas,3,ridge,1452,0.6757956821768218,0.0,False
+peak,areas,3,LightGBM,1452,0.6699356282576863,0.0088,False
+peak,areas,3,recurrent network,1452,0.6575900681461487,0.1024,True
+peak,areas,3,Chronos-2,1452,0.6632465937818451,0.0088,False
+peak,areas,3,TimesFM-3.0,1452,0.6605645928854428,0.0088,False
+peak,areas,3,Chronos-3-small,1452,0.6606099360886829,0.0088,False
+peak,areas,3,FM,1452,0.6570771701741229,0.1024,True
+peak,areas,3,combination,1452,0.6458553307172064,1.0,True
+peak,areas,5,seasonal naive,1452,1.0598692992337848,0.0,False
+peak,areas,5,exponential smoothing,1452,0.9449076983754716,0.0,False
+peak,areas,5,benchmark regression,1452,1.0085922429821101,0.0,False
+peak,areas,5,ridge,1452,0.7627779434749293,0.0,False
+peak,areas,5,LightGBM,1452,0.7502414988511947,0.0362,False
+peak,areas,5,recurrent network,1452,0.7352972999765389,0.0362,False
+peak,areas,5,Chronos-2,1452,0.7478704317617891,0.005,False
+peak,areas,5,TimesFM-3.0,1452,0.7422455005710625,0.0362,False
+peak,areas,5,Chronos-3-small,1452,0.7458494385143134,0.0362,False
+peak,areas,5,FM,1452,0.7403879883445026,0.0362,False
+peak,areas,5,combination,1452,0.7276930024433443,1.0,True
+peak,areas,7,seasonal naive,1452,1.0604184155098089,0.0,False
+peak,areas,7,exponential smoothing,1452,1.0180488565211887,0.0,False
+peak,areas,7,benchmark regression,1452,1.0303437292004007,0.0,False
+peak,areas,7,ridge,1452,0.8208582381880519,0.0,False
+peak,areas,7,LightGBM,1452,0.8113538192566728,0.0162,False
+peak,areas,7,recurrent network,1452,0.790055048120534,0.1404,True
+peak,areas,7,Chronos-2,1452,0.8078857121104045,0.0014,False
+peak,areas,7,TimesFM-3.0,1452,0.8001357371163499,0.0162,False
+peak,areas,7,Chronos-3-small,1452,0.8025987560442327,0.0162,False
+peak,areas,7,FM,1452,0.7980165178544999,0.0162,False
+peak,areas,7,combination,1452,0.7845927352984443,1.0,True
+peak,areas,10,seasonal naive,1452,1.2312094111338543,0.0,False
+peak,areas,10,exponential smoothing,1452,1.1131157880429186,0.0,False
+peak,areas,10,benchmark regression,1452,1.060594049798317,0.0,False
+peak,areas,10,ridge,1452,0.9043670553466827,0.0,False
+peak,areas,10,LightGBM,1452,0.8932530665812374,0.0114,False
+peak,areas,10,recurrent network,1452,0.867516253041958,0.313,True
+peak,areas,10,Chronos-2,1452,0.8895691071827404,0.0012,False
+peak,areas,10,TimesFM-3.0,1452,0.879689578688278,0.0114,False
+peak,areas,10,Chronos-3-small,1452,0.8813160330465959,0.0114,False
+peak,areas,10,FM,1452,0.8769367795170567,0.016,False
+peak,areas,10,combination,1452,0.8635733231425946,1.0,True
+peak,areas,14,seasonal naive,1452,1.2322142511748524,0.0,False
+peak,areas,14,exponential smoothing,1452,1.1887918674974138,0.0,False
+peak,areas,14,benchmark regression,1452,1.093693799311576,0.0,False
+peak,areas,14,ridge,1452,0.9660958801162688,0.0,False
+peak,areas,14,LightGBM,1452,0.9512996836126403,0.068,False
+peak,areas,14,recurrent network,1452,0.9284562765897071,0.068,False
+peak,areas,14,Chronos-2,1452,0.9498989772459848,0.0048,False
+peak,areas,14,TimesFM-3.0,1452,0.9369810308501625,0.068,False
+peak,areas,14,Chronos-3-small,1452,0.9428188800327987,0.068,False
+peak,areas,14,FM,1452,0.9359024214898095,0.068,False
+peak,areas,14,combination,1452,0.9197747859923815,1.0,True
+peak,India,1,seasonal naive,1452,1.1297074401638312,0.0,False
+peak,India,1,exponential smoothing,1452,0.4651690719804802,0.0,False
+peak,India,1,benchmark regression,1452,1.0254127584411439,0.0,False
+peak,India,1,ridge,1452,0.36310194410809976,0.0786,False
+peak,India,1,LightGBM,1452,0.37838150063705867,0.0554,False
+peak,India,1,recurrent network,1452,0.37789578463751566,0.0554,False
+peak,India,1,Chronos-2,1452,0.35905493482796785,0.2626,True
+peak,India,1,TimesFM-3.0,1452,0.35956025449152546,0.2626,True
+peak,India,1,Chronos-3-small,1452,0.3728663692242054,0.0554,False
+peak,India,1,FM,1452,0.3564295544688996,0.2626,True
+peak,India,1,combination,1452,0.3504410773407361,1.0,True
+peak,India,2,seasonal naive,1452,1.130944362321096,0.0,False
+peak,India,2,exponential smoothing,1452,0.6651092830646772,0.0,False
+peak,India,2,benchmark regression,1452,1.0480723203638307,0.0,False
+peak,India,2,ridge,1452,0.46919904636186255,0.462,True
+peak,India,2,LightGBM,1452,0.4891968450898774,0.1698,True
+peak,India,2,recurrent network,1452,0.4846511488632431,0.462,True
+peak,India,2,Chronos-2,1452,0.47142675644503473,0.462,True
+peak,India,2,TimesFM-3.0,1452,0.4723016390698743,0.462,True
+peak,India,2,Chronos-3-small,1452,0.4748222329016232,0.462,True
+peak,India,2,FM,1452,0.46631069584577833,0.462,True
+peak,India,2,combination,1452,0.45271982639711766,1.0,True
+peak,India,3,seasonal naive,1452,1.1318016808398408,0.0,False
+peak,India,3,exponential smoothing,1452,0.8172034436058975,0.0,False
+peak,India,3,benchmark regression,1452,1.0693218749513547,0.0,False
+peak,India,3,ridge,1452,0.5589034890253742,0.6852,True
+peak,India,3,LightGBM,1452,0.594300551362827,0.088,False
+peak,India,3,recurrent network,1452,0.5755070159643264,0.6852,True
+peak,India,3,Chronos-2,1452,0.5662493821785841,0.6852,True
+peak,India,3,TimesFM-3.0,1452,0.5649038807683833,0.6852,True
+peak,India,3,Chronos-3-small,1452,0.5637529727935776,0.6852,True
+peak,India,3,FM,1452,0.5581680896844864,0.6852,True
+peak,India,3,combination,1452,0.5424243541781226,1.0,True
+peak,India,5,seasonal naive,1452,1.1328154844795528,0.0,False
+peak,India,5,exponential smoothing,1452,1.0189062077869657,0.0,False
+peak,India,5,benchmark regression,1452,1.116977790472879,0.0,False
+peak,India,5,ridge,1452,0.6859075556478159,0.5072,True
+peak,India,5,LightGBM,1452,0.7242895465950151,0.5072,True
+peak,India,5,recurrent network,1452,0.7031365851821223,0.5072,True
+peak,India,5,Chronos-2,1452,0.7150085344511211,0.5072,True
+peak,India,5,TimesFM-3.0,1452,0.7110038075716334,0.5072,True
+peak,India,5,Chronos-3-small,1452,0.7179462987599564,0.5072,True
+peak,India,5,FM,1452,0.7073577595777933,0.5072,True
+peak,India,5,combination,1452,0.6763064226107386,1.0,True
+peak,India,7,seasonal naive,1452,1.1336695463234177,0.0,False
+peak,India,7,exponential smoothing,1452,1.1320753156945687,0.0,False
+peak,India,7,benchmark regression,1452,1.1633076757393985,0.0,False
+peak,India,7,ridge,1452,0.7818189778676183,0.583,True
+peak,India,7,LightGBM,1452,0.8291935370822653,0.2494,True
+peak,India,7,recurrent network,1452,0.7965014623739294,0.557,True
+peak,India,7,Chronos-2,1452,0.8384377203674069,0.035,False
+peak,India,7,TimesFM-3.0,1452,0.8277299518401781,0.1678,True
+peak,India,7,Chronos-3-small,1452,0.8063263768969683,0.3238,True
+peak,India,7,FM,1452,0.8164781479438261,0.2494,True
+peak,India,7,combination,1452,0.7756334091609425,1.0,True
+peak,India,10,seasonal naive,1452,1.353974182881395,0.0,False
+peak,India,10,exponential smoothing,1452,1.2829855630549682,0.0,False
+peak,India,10,benchmark regression,1452,1.2396384380015861,0.0002,False
+peak,India,10,ridge,1452,0.9275978288760106,0.825,True
+peak,India,10,LightGBM,1452,0.9684022937088768,0.2394,True
+peak,India,10,recurrent network,1452,0.9196913743484788,0.9708,True
+peak,India,10,Chronos-2,1452,0.9915452264399722,0.0102,False
+peak,India,10,TimesFM-3.0,1452,0.9768019461360121,0.1216,True
+peak,India,10,Chronos-3-small,1452,0.940325968608588,0.6244,True
+peak,India,10,FM,1452,0.9620492792153996,0.2394,True
+peak,India,10,combination,1452,0.918640051306662,1.0,True
+peak,India,14,seasonal naive,1452,1.355895198391886,0.0,False
+peak,India,14,exponential smoothing,1452,1.3541178346018825,0.0002,False
+peak,India,14,benchmark regression,1452,1.321914661613608,0.0002,False
+peak,India,14,ridge,1452,1.0183984612591008,0.9422,True
+peak,India,14,LightGBM,1452,1.0776326836604615,0.2882,True
+peak,India,14,recurrent network,1452,1.011185065589603,1.0,True
+peak,India,14,Chronos-2,1452,1.102425479251394,0.0564,False
+peak,India,14,TimesFM-3.0,1452,1.0952129087055538,0.0652,False
+peak,India,14,Chronos-3-small,1452,1.0398884702164888,0.6284,True
+peak,India,14,FM,1452,1.0699125983325057,0.2882,True
+peak,India,14,combination,1452,1.013397925330813,0.9474,True

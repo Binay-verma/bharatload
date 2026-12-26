@@ -206,6 +206,47 @@ def measures():
     write(pd.DataFrame(rows), "measures", False)
 
 
+def confidence_set(L, draws=5000, block=28, seed=0):
+    """Model confidence set of Hansen, Lunde and Nason (2011) with the largest t value; L: day x model losses. Returns the p-value of every model."""
+    n, m = L.shape
+    rng = np.random.default_rng(seed)
+    s = rng.integers(0, n - block + 1, (draws, int(np.ceil(n / block))))
+    ix = (s[:, :, None] + np.arange(block)[None, None]).reshape(draws, -1)[:, :n]
+    mean = L.mean(0)
+    B = np.stack([L[i].mean(0) for i in ix]) - mean                                              # bootstrap means around the sample means
+    left, p, out = list(range(m)), 0.0, np.ones(m)
+    while len(left) > 1:
+        d = mean[left] - mean[left].mean()
+        b = B[:, left] - B[:, left].mean(1, keepdims=True)
+        sd = np.sqrt((b ** 2).mean(0))
+        t = d / sd
+        p = max(p, float(((b / sd).max(1) > t.max()).mean()))
+        out[left[int(t.argmax())]] = p
+        left.pop(int(t.argmax()))
+    return out
+
+
+def mcs():
+    """Which models belong to the set of best models, level L2 (seasonal naive and exponential smoothing without weather)."""
+    rows = []
+    for target in ("energy", "peak"):
+        C, F = frame(target)
+        P = {"seasonal naive": K.load(target, "naive", "L0"), "exponential smoothing": K.load(target, "ets", "L0"), "benchmark regression": K.load(target, "vanilla", "L2"), "ridge": K.load(target, "ridge", "L2"),
+             "LightGBM": K.load(target, "gbm", "L2"), "recurrent network": K.load(target, "gru", "L2"), "Chronos-2": K.load(target, "chronos2", "L2"), "TimesFM-3.0": K.load(target, "timesfm3", "L2"),
+             "Chronos-3-small": K.load(target, "chronos3s", "L2"), "FM": K.fm(target, "L2"), "combination": K.combination(target, "L2")}
+        E = {k: F.scaled(p) for k, p in P.items()}
+        for s, tag in ((AREAS, "areas"), (INDIA, "India")):
+            for h in (1, 2, 3, 5, 7, 10, 14):
+                X = np.stack([E[k][:, s, h - 1] for k in P], -1)                                 # day x area x model
+                X = np.where(np.isfinite(X).all(-1, keepdims=True), X, np.nan)
+                L = np.nanmean(X[np.isfinite(X).any((1, 2))], axis=1)
+                q = confidence_set(L)
+                rows += [dict(target=target, series=tag, horizon=h, model=k, days=len(L), loss=L[:, i].mean(), p=q[i]) for i, k in enumerate(P)]
+    d = pd.DataFrame(rows)
+    d["in_set"] = d.p >= .1
+    write(d, "mcs", False)
+
+
 def encodings():
     """Typed flags only, public holidays only, both: ridge and FM, all days and festival days."""
     C, F = frame("energy")
@@ -511,7 +552,7 @@ def published():
 
 ALL = dict(weather=weather, weather_peak=lambda: weather("peak"), states=states, states_peak=lambda: states("peak"), periods=periods, periods_peak=lambda: periods("peak"),
            hot=hot, festivals=festivals, encodings=encodings, foundation=foundation, ranges=ranges, ranges_peak=lambda: ranges("peak"), reconciled=reconciled,
-           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights, published=published, operator_peak=operator_peak, festival_dates=festival_dates, clean_pairs=clean_pairs, rain_errors=rain_errors, measures=measures)
+           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights, published=published, operator_peak=operator_peak, festival_dates=festival_dates, clean_pairs=clean_pairs, rain_errors=rain_errors, measures=measures, mcs=mcs)
 
 if __name__ == "__main__":
     for n in (sys.argv[1:] or ALL):

@@ -327,7 +327,45 @@ def fig8_ranges():
     return fig
 
 
-def fig9_operator():
+TILES = {"JK": (0, 3), "PB": (1, 2), "CH": (1, 3), "HP": (1, 4), "HR": (2, 2), "DL": (2, 3), "UK": (2, 4), "AR": (2, 9), "RJ": (3, 2), "UP": (3, 3), "BR": (3, 4), "SK": (3, 6), "ML": (3, 7), "AS": (3, 8), "NL": (3, 9),
+         "GJ": (4, 1), "MP": (4, 2), "CG": (4, 3), "JH": (4, 4), "DV": (4, 5), "WB": (4, 6), "TR": (4, 7), "MZ": (4, 8), "MN": (4, 9), "DN": (5, 1), "MH": (5, 2), "TS": (5, 3), "OD": (5, 4),
+         "GA": (6, 1), "KA": (6, 2), "AP": (6, 3), "KL": (7, 2), "TN": (7, 3), "PY": (7, 4)}                                        # row, column; a schematic arrangement, not a map
+CODE = {"Punjab": "PB", "Haryana": "HR", "Rajasthan": "RJ", "Delhi": "DL", "UP": "UP", "Uttarakhand": "UK", "HP": "HP", "J&K(UT) & Ladakh(UT)": "JK", "Chandigarh": "CH", "Chhattisgarh": "CG", "Gujarat": "GJ",
+        "MP": "MP", "Maharashtra": "MH", "Goa": "GA", "DNHDDPDCL": "DN", "Andhra Pradesh": "AP", "Telangana": "TS", "Karnataka": "KA", "Kerala": "KL", "Tamil Nadu": "TN", "Puducherry": "PY", "Bihar": "BR", "DVC": "DV",
+        "Jharkhand": "JH", "Odisha": "OD", "West Bengal": "WB", "Sikkim": "SK", "Arunachal Pradesh": "AR", "Assam": "AS", "Manipur": "MN", "Meghalaya": "ML", "Mizoram": "MZ", "Nagaland": "NL", "Tripura": "TR"}
+
+
+def tiles(ax, value, cmap, lo, hi, fmt="{:.1f}"):
+    """One square per area at its approximate place in the country, coloured by its value."""
+    from matplotlib.colors import Normalize
+    n = Normalize(lo, hi)
+    for c, (r, k) in TILES.items():
+        rgb = cmap(n(value[c]))
+        ax.add_patch(Rectangle((k - .48, -r - .48), .96, .96, fc=rgb, ec="none"))
+        lum = lambda q: np.dot([.2126, .7152, .0722], [x / 12.92 if x <= .04045 else ((x + .055) / 1.055) ** 2.4 for x in q[:3]])
+        ink = "white" if 1.05 / (lum(rgb) + .05) > (lum(rgb) + .05) / .05 else "black"                                          # the one with the higher contrast
+        ax.text(k, -r + .19, c, ha="center", va="center", fontsize=7.5, color=ink)
+        ax.text(k, -r - .19, fmt.format(value[c]).replace("-", "\u2212"), ha="center", va="center", fontsize=7.5, color=ink)
+    ax.set_xlim(.4, 9.6); ax.set_ylim(-7.6, .6); ax.set_aspect("equal"); ax.axis("off")
+    return plt.cm.ScalarMappable(n, cmap)
+
+
+def fig9_areas():
+    """Day-ahead results of every area at its approximate place in the country."""
+    d = pd.read_csv(TAB / "s_states_energy_h2.csv", index_col=0).loc[list(CODE)]
+    d.index = [CODE[i] for i in d.index]
+    fig, (ax, bx) = plt.subplots(1, 2, figsize=(7.2, 3.35), layout="constrained")
+    for a, v, cm, lo, hi, fmt, title, lab in (
+            (ax, d["MAPE combination L2"], "Blues", 0, 9, "{:.1f}", "Mean absolute error", "Error of the day-ahead forecast (%)"),
+            (bx, 100 * (d["combination L2"] / d["seasonal naive"] - 1), "Greens_r", -100, 0, "{:.0f}", "Change against the seasonal naive forecast", "Change of the error (%)")):
+        m = tiles(a, v, matplotlib.colormaps[cm], lo, hi, fmt)
+        a.set_title(title)
+        c = fig.colorbar(m, ax=a, orientation="horizontal", shrink=.62, aspect=32, pad=.01); c.set_label(lab, fontsize=8); c.outline.set_visible(False)
+    letter(ax, "a", -.07, 1.015); letter(bx, "b", -.07, 1.015)
+    return fig
+
+
+def fig10_operator():
     fig, (ax, bx) = plt.subplots(1, 2, figsize=(7.0, 2.8), width_ratios=[1.9, 1], layout="constrained")
     d = pd.read_csv(TAB / "s_operator_daily.csv", parse_dates=["date"]).set_index("date")
     m = d[["operator", "combination L2"]].resample("MS").mean(); n = d.operator.resample("MS").count(); m = m[n >= 10]
@@ -343,7 +381,7 @@ def fig9_operator():
     return fig
 
 
-def fig11_live():
+def fig12_live():
     f = sorted((core.DATA / "live").glob("live_forecast_*.csv"))[-1]
     d = pd.read_csv(f, parse_dates=["origin", "target_date"]); E = pd.read_csv(core.DATA / "energy_GWh.csv", index_col=0, parse_dates=True); P = pd.read_csv(core.DATA / "peak_MW.csv", index_col=0, parse_dates=True)
     fig, axs = plt.subplots(2, 3, figsize=(7.0, 4.0), layout="constrained"); t0 = d.origin.iloc[0]
@@ -360,7 +398,7 @@ def fig11_live():
     return fig
 
 
-def fig10_quarter():
+def fig11_quarter():
     """The day in quarter hours: the week of the highest demand, the error by time of day, and the comparison with the operator."""
     import quarter as Q
     q = Q.blocks("quarter")
@@ -395,7 +433,7 @@ def fig10_quarter():
     return fig
 
 
-ALL = ["fig1_timing", "fig2_system", "fig3_effects", "fig4_accuracy", "fig5_weather", "fig6_festivals", "fig7_foundation", "fig8_ranges", "fig9_operator", "fig10_quarter", "fig11_live"]
+ALL = ["fig1_timing", "fig2_system", "fig3_effects", "fig4_accuracy", "fig5_weather", "fig6_festivals", "fig7_foundation", "fig8_ranges", "fig9_areas", "fig10_operator", "fig11_quarter", "fig12_live"]
 
 
 if __name__ == "__main__":                 # python figures.py [NAME ...]   draws and saves the figures as PNG and PDF

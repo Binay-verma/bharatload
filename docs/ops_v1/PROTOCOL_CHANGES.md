@@ -54,3 +54,4 @@
   temperature forecast; rain, humidity and sunshine (level L3); the recurrent network as fourth member, all with equal weights. Scored on target days from 15 July 2024, like the second weather model. For this,
   `level3.py` also makes L3 forecasts with the mean temperature of both weather models (files `L3both`), and the recurrent network of the main run is trained again with the same seeds for the half-years from
   July 2024 (`explore.py gru`), because its weights had not been stored.
+- 26 December 2026, 06:25 IST. Added as descriptive, after all results of the main models had been seen: the model confidence set of Hansen, Lunde and Nason (`secondary.py mcs`), blocks of 28 days as in the other tests.
