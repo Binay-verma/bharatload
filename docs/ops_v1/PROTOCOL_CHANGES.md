@@ -73,3 +73,6 @@
   this line was written. Both use forecasts that were already made.
 - 26 December 2026, 09:59 IST. Added as exploratory during the audit, before its result was known: ridge with one-day-ahead temperature forecasts in place of the measured temperatures of the last five days
   before the origin (`explore.py preliminary`), as an upper bound for the effect of preliminary weather values.
+- 26 December 2026, 10:28 IST. Added as descriptive during the audit, from public documents found in the search for official errors of single states: the errors that seven north-eastern state centres reported for 35 days
+  (`secondary.py official_states`), the share of days with an error below the 2 % that the regulator set in 2023 (`two_percent`), and eight days of 2022 that southern state centres named for their large errors
+  (`named_days`; before the test period). All three compare forecasts that were already made.

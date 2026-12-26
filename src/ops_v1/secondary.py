@@ -621,6 +621,20 @@ def official_states():
     write(pd.concat([d, pd.DataFrame([dict(area="mean of the seven states", **m)])], ignore_index=True), "official_states", False)
 
 
+def named_days():
+    """Eight days of 2022 that three southern state centres named because their own forecast errors were large. They lie before the test period."""
+    g = pd.read_csv(core.DATA / "source/srpc_named_days_2022.csv", parse_dates=["date"])
+    for t in ("energy", "peak"):
+        C, _ = frame(t)
+        F = A.Frame(C, R.origins(C), first="2022-07-02")
+        P = K.combination(t, "L2")
+        i = {d: k for k, d in enumerate(dates(F, 2))}
+        for h, name in ((2, t),):
+            g[name] = [100 * (np.exp(P[i[d], C.names.index(s), h - 1]) / F.Y[i[d], C.names.index(s), h - 1] - 1) for s, d in zip(g.state, g.date)]
+    m = dict(state="mean of the absolute values", official_error_pct=g.official_error_pct.mean(), energy=g.energy.abs().mean(), peak=g.peak.abs().mean())
+    write(pd.concat([g.assign(date=g.date.dt.date), pd.DataFrame([m])], ignore_index=True), "named_days", False)
+
+
 def two_percent():
     """Share of days with a day-ahead error below 2 %, the value to which the regulator told the states to bring the error (orders of 14 August and 11 September 2023)."""
     rows = {}
@@ -639,7 +653,7 @@ def two_percent():
 
 ALL = dict(weather=weather, weather_peak=lambda: weather("peak"), states=states, states_peak=lambda: states("peak"), periods=periods, periods_peak=lambda: periods("peak"),
            hot=hot, festivals=festivals, encodings=encodings, foundation=foundation, ranges=ranges, ranges_peak=lambda: ranges("peak"), reconciled=reconciled,
-           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights, published=published, operator_peak=operator_peak, festival_dates=festival_dates, clean_pairs=clean_pairs, rain_errors=rain_errors, measures=measures, mcs=mcs, weekly=weekly, reserve=reserve, official_states=official_states, two_percent=two_percent)
+           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights, published=published, operator_peak=operator_peak, festival_dates=festival_dates, clean_pairs=clean_pairs, rain_errors=rain_errors, measures=measures, mcs=mcs, weekly=weekly, reserve=reserve, official_states=official_states, named_days=named_days, two_percent=two_percent)
 
 if __name__ == "__main__":
     for n in (sys.argv[1:] or ALL):

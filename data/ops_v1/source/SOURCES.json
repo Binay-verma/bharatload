@@ -38,5 +38,10 @@
   "what": "Error (MAPE, %) of the day-ahead demand estimates of the seven state load despatch centres of the north-eastern region and of the region, 29 November 2024 to 2 January 2025, as printed in item 2.3",
   "from": "North Eastern Regional Power Committee, minutes of the 222nd OCC meeting, 17 January 2025, https://nerpc.gov.in/wp-content/uploads/2025/01/MoM-for-222nd-OCCM-1.pdf; table read twice from the text of the PDF on 26 December 2026, both readings agree",
   "licence": "public document of a government body; facts quoted with the source"
+ },
+ "srpc_named_days_2022.csv": {
+  "what": "Days that the state load despatch centres of Telangana, Andhra Pradesh and Karnataka named in monthly meetings because of large load forecast errors (approximate values, %)",
+  "from": "Southern Regional Power Committee, minutes of the 194th OCC meeting (August 2022) https://www.srpc.kar.nic.in/website/2022/meetings/occ/minutes194occm.pdf and of the 196th OCC meeting (October 2022) https://www.srpc.kar.nic.in/website/2022/meetings/occ/minutes196occm.pdf; read on 26 December 2026 from the text that a search engine returned for these files, because the site itself did not answer",
+  "licence": "public documents of a government body; facts quoted with the source"
  }
 }
