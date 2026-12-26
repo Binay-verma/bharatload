@@ -191,7 +191,7 @@ def build(arbiter_csv):
                 v[i] = v[i - 7] if i >= 7 else np.nan
             X[a] = v
         X.bfill(inplace=True)
-    L = pd.DataFrame(log).sort_values(["date", "series"])
+    L = pd.DataFrame(log, columns=["date", "series", "rule", "reported", "used", "scored"]).sort_values(["date", "series"])
     return E, P, Ein, Pin, ok_e, ok_p, L
 
 

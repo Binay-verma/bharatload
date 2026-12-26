@@ -73,7 +73,7 @@ def gbm(C, level, org, keep=0.35, rounds=500):
     allo = np.array([i for i in range(40, C.n - 1) if free[i]])
     rng = np.random.default_rng(1)
     pos = np.full(C.n, -1); pos[org] = np.arange(len(org))
-    q = [d for d in pd.date_range(FIRST, "2027-01-01", freq="QS")]
+    q = [d for d in pd.date_range(FIRST, "2032-01-01", freq="QS")]
     gain = {}
     for a, b in zip(q, q[1:]):
         if a > C.idx[-1]:
@@ -120,7 +120,7 @@ def gru(C, level, org, seeds=(0, 1), epochs=14, start=FIRST, others=None):
     ok = np.array([t for t in range(R.CTX + 6, C.n - core.H) if free[t]])
     modes = (["forecast", "perfect"] if level == "L2" else [None]) + list(others)
     Q = {m: np.full((len(org), len(C.names), core.H, 9), np.nan, np.float32) for m in modes}
-    h1 = pd.date_range(FIRST, "2027-01-01", freq="6MS")
+    h1 = pd.date_range(FIRST, "2032-01-01", freq="6MS")
     std = lambda c, mode: {h: ((np.stack([c.temps(mode, h)[s][:, 0] for s in C.names], 1) - D.mu) / D.sd).astype(np.float32) for h in HS}
     tf = {m: std(others.get(m, C), "forecast" if m in others else m) for m in modes} if level == "L2" else {None: None}
     for a, b in zip(h1, h1[1:]):
