@@ -159,6 +159,9 @@ SETTINGS = {"day tokens, 1 layer, width 64": dict(patch=1, layers=1, hidden=64, 
             "week tokens, 2 layers, width 96": dict(patch=7, layers=2, hidden=96, lr=1e-3), "week tokens, 2 layers, width 96, learning rate doubled": dict(patch=7, layers=2, hidden=96, lr=2e-3)}
 
 
+REFERENCE = "recurrent network of the paper (for comparison)"
+
+
 def network(k):
     """Arguments of gru.train for one setting."""
     from functools import partial
@@ -176,9 +179,10 @@ def choose(half="all"):
     F = A.Frame(C, org, first="2021-07-02")
     out, R.OUT = R.OUT, Path(os.environ["KEEP_PARTS"]) / "choose"
     rows = []
-    for i, (tag, k) in list(enumerate(SETTINGS.items()))[::-1 if half == "late" else 1]:
+    jobs = [(f"choose{i}", tag, network(k)) for i, (tag, k) in enumerate(SETTINGS.items())] + [("choosegru", REFERENCE, {})]
+    for name, tag, k in jobs[::-1 if half == "late" else 1]:
         t0 = time.time()
-        Q = R.gru(C, "L2", org, seeds=(0,), name=f"choose{i}", start="2021-07-01", first="2021-07-01", **network(k))
+        Q = R.gru(C, "L2", org, seeds=(0,), name=name, start="2021-07-01", first="2021-07-01", **k)
         e = F.scaled(Q["forecast"][..., 4].astype(float))[:, :34]
         rows.append(dict(setting=tag, days=int(np.isfinite(e[:, 0, 0]).sum()), minutes=round((time.time() - t0) / 60, 1), **{f"h{h}": np.nanmean(e[:, :, h - 1]) for h in (1, 2, 3, 7, 14)}, mean=np.mean([np.nanmean(e[:, :, h]) for h in range(core.H)])))
         print(rows[-1], flush=True)
@@ -191,7 +195,7 @@ def transformer(half="all"):
     """The chosen setting in the back-test: same half-years and two seeds as the recurrent network. With the word late only the half-years from July 2024 are
     computed and kept in KEEP_PARTS, so that a second processor core can help."""
     d = pd.read_csv(core.RESULTS / "tables/x_transformer_settings.csv")
-    best = d.sort_values("mean").setting.iloc[0]
+    best = d[d.setting != REFERENCE].sort_values("mean").setting.iloc[0]
     print("setting:", best, flush=True)
     C = context.Context("energy")
     if half == "late":

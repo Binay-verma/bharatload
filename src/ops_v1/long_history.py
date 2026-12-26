@@ -4,9 +4,8 @@ python long_history.py fetch      measured daily mean temperature, December 2012
 python long_history.py build      state energy 2013 to 2018 from the table of Hunt and Bloomfield (data/raw), festival variables of these years
 python long_history.py check      stage 1 without the old years must equal the main system
 python long_history.py ridge      ridge model, levels L1 and L2          python long_history.py gbm    LightGBM, level L2
-python long_history.py fm         foundation models: effects of the target days from the longer stage 1
 python long_history.py analyse    tables x_long_history.csv, x_long_history_festivals.csv
-Settings are those of the main system. Forecast files: results/ops_v1/pred/energy_{ridge-long,gbm-long,shift-long}_{L1,L2}.npz
+Settings are those of the main system. Forecast files: results/ops_v1/pred/energy_{ridge-long,gbm-long}_{L1,L2}.npz
 """
 import io
 import json
@@ -209,18 +208,6 @@ def ridge():
             R.save(f"energy_ridge-long_{level}", C, org, P)
 
 
-def fm():
-    """The foundation models keep their input; only the effects that are put back come from the longer stage 1."""
-    from fm_effects import target_effects
-    a, C = context.Context("energy"), LongContext()
-    oa, oc = R.origins(a), R.origins(C)
-    for level in ("L1", "L2"):
-        m = "forecast" if level == "L2" else None
-        e0 = target_effects(a, oa, level, modes=[m])[m]
-        e1 = target_effects(C, oc, level, eff=effects(C, level), modes=[m])[m]
-        R.save(f"energy_shift-long_{level}", C, oc, e1 - e0)
-
-
 def gbm(keep=.35, rounds=500):
     import gbm as G
     C = LongContext()
@@ -256,18 +243,20 @@ def gbm(keep=.35, rounds=500):
 
 
 def analyse():
+    """Ridge and LightGBM with the longer history. The foundation models stay as they are in the combination: they would have to be run again on a graphics
+    processor, because the series that they read depends on the effects of stage 1."""
     import analysis as A
     import combine as K
     import secondary as S
     C, F = S.frame("energy")
     L = lambda m, l="L2": K.load("energy", m, l)
     main = {"ridge": L("ridge"), "LightGBM": L("gbm"), "FM": K.fm("energy", "L2")}
-    new = {"ridge": L("ridge-long"), "LightGBM": L("gbm-long"), "FM": main["FM"] + L("shift-long")}
+    new = {"ridge": L("ridge-long"), "LightGBM": L("gbm-long"), "FM": main["FM"]}
     mean = lambda d: np.mean([d[m] for m in ("ridge", "LightGBM", "FM")], axis=0)
     main["combination"], new["combination"] = mean(main), mean(new)
     year = pd.DatetimeIndex(F.date.ravel()).year.to_numpy().reshape(F.date.shape)
     rows = []
-    for m in ("ridge", "LightGBM", "FM", "combination"):
+    for m in ("ridge", "LightGBM", "combination"):
         for h in (1, 2, 7, 14):
             for tag, on in (("all days", np.ones(F.date.shape, bool)), ("festival days", F.festival), ("other days", ~F.festival), *((f"festival days {y}", F.festival & (year == y)) for y in (2023, 2024, 2025, 2026))):
                 for s, name in ((S.AREAS, "areas"), (S.INDIA, "India")):

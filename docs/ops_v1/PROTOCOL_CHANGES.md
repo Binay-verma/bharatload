@@ -76,3 +76,5 @@
 - 26 December 2026, 10:28 IST. Added as descriptive during the audit, from public documents found in the search for official errors of single states: the errors that seven north-eastern state centres reported for 35 days
   (`secondary.py official_states`), the share of days with an error below the 2 % that the regulator set in 2023 (`two_percent`), and eight days of 2022 that southern state centres named for their large errors
   (`named_days`; before the test period). All three compare forecasts that were already made.
+- 26 December 2026, 10:50 IST. Longer history: the planned shortcut for the foundation models (their old forecasts of the adjusted series plus the effects from the longer stage 1) was wrong, because the adjusted series
+  itself depends on the effects; it gave an error 68 % larger than the main run. It was removed. In the comparison the foundation models now stay as they are, and only ridge and LightGBM use the demand from 2013 on.

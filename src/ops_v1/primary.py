@@ -86,10 +86,10 @@ def main():
         hs = list(range(1, 15))
         for what, name in (("scaled", "mase"), ("pct", "mape")):
             for s, tag in ((slice(0, 34), "areas"), (REGIONS, "regions"), (INDIA, "india")):
-                A.table(F, P, hs, s, what).round(4).to_csv(OUT / f"{target}_{name}_{tag}.csv")
+                A.table(F, P, hs, s, what).round(7).to_csv(OUT / f"{target}_{name}_{tag}.csv")
         for h in (1, 2, 7, 14):
             for what, name in (("scaled", "mase"), ("pct", "mape")):
-                pd.DataFrame({k: np.nanmean(getattr(F, what)(p)[:, :, h - 1], 0) for k, p in P.items()}, index=C.names).round(4).to_csv(
+                pd.DataFrame({k: np.nanmean(getattr(F, what)(p)[:, :, h - 1], 0) for k, p in P.items()}, index=C.names).round(7).to_csv(
                     OUT / f"{target}_{name}_by_series_h{h}.csv")
         if target == "energy":
             t, m, o = primary(F)
