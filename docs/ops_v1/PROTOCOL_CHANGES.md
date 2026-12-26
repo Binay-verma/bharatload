@@ -81,3 +81,6 @@
 - 26 December 2026, 10:52 IST. The accuracy tables are stored with seven decimals instead of four, because a value of 0.56547 had been rounded twice and was printed as 0.566. No result changed.
 - 26 December 2026, 12:32 IST. Transformer: of the four settings, week tokens with two layers and width 64 had the lowest mean scaled error on the development period (0.843; recurrent network with one seed 0.836) and
   was used in the back-test. It is less accurate than the recurrent network (day-ahead error 6.1 % higher), so the system with all additions keeps the recurrent network.
+- 26 December 2026, 19:18 IST. The report for 25 December appeared in Grid-Sentinel in the evening and was added with `daily.py update` (no value repaired). The live forecast of commit 4ce541c
+  (02:14 IST) was scored with `daily.py score`. India: energy +1.65 % (outside the 80 % range; value of the week before 1.38 %), peak +0.42 %. 34 areas: energy 3.20 %, peak 3.74 %. No new forecast
+  was made on this day, because the weather service refused further requests (daily limit).
