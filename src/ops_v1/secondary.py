@@ -600,9 +600,46 @@ def reserve():
     write(pd.DataFrame(rows), "reserve", False)
 
 
+def official_states():
+    """Day-ahead errors that the state centres of the north-eastern region reported for 35 days (mean over the time blocks of the day), and our errors for the daily energy and the daily peak on the same days."""
+    g = pd.read_csv(core.DATA / "source/nerpc_state_errors_dec2024.csv", index_col=0, parse_dates=True)
+    rows = []
+    E = {}
+    for t in ("energy", "peak"):
+        C, F = frame(t)
+        for k, P in (("combination", K.combination(t, "L2")), ("naive", K.load(t, "naive", "L0"))):
+            E[k, t] = pd.DataFrame(F.pct(P)[:, :, 1], index=dates(F, 2), columns=C.names).loc[g.index[0]:g.index[-1], g.columns]
+    for s in g.columns:
+        r = dict(area=s, days=int((g[s].notna() & E["combination", "energy"][s].notna()).sum()), official_mean=g[s].mean(), official_median=g[s].median())
+        for (k, t), e in E.items():
+            r[f"{k}_{t}_mean"], r[f"{k}_{t}_median"] = e[s].mean(), e[s].median()
+        for t in ("energy", "peak"):
+            r[f"closer_{t}"] = 100 * (E["combination", t][s] < g[s])[E["combination", t][s].notna()].mean()
+        rows.append(r)
+    d = pd.DataFrame(rows)
+    m = d[d.area != "NER"].drop(columns="area").mean()
+    write(pd.concat([d, pd.DataFrame([dict(area="mean of the seven states", **m)])], ignore_index=True), "official_states", False)
+
+
+def two_percent():
+    """Share of days with a day-ahead error below 2 %, the value to which the regulator told the states to bring the error (orders of 14 August and 11 September 2023)."""
+    rows = {}
+    for t in ("energy", "peak"):
+        C, F = frame(t)
+        for k, P in (("combination L2", K.combination(t, "L2")), ("combination L0", K.combination(t, "L0")), ("seasonal naive", K.load(t, "naive", "L0"))):
+            e = F.pct(P)[:, :, 1]
+            rows[f"{t} {k}"] = 100 * np.where(np.isfinite(e), e < 2, np.nan)[np.isfinite(e).any(1)].T
+            rows[f"{t} {k}"] = [np.nanmean(x) for x in rows[f"{t} {k}"]]
+        rows[f"{t} MAPE"] = np.nanmean(F.pct(K.combination(t, "L2"))[:, :, 1], 0)
+    d = pd.DataFrame(rows, index=C.names)
+    d.loc["mean of the 34 areas"] = d.loc[core.ALL34].mean()
+    d.loc["areas with a mean error below 2 %"] = [np.nan if "MAPE" not in c else float((d.loc[core.ALL34, c] < 2).sum()) for c in d.columns]
+    write(d.rename_axis("area").reset_index(), "two_percent", False)
+
+
 ALL = dict(weather=weather, weather_peak=lambda: weather("peak"), states=states, states_peak=lambda: states("peak"), periods=periods, periods_peak=lambda: periods("peak"),
            hot=hot, festivals=festivals, encodings=encodings, foundation=foundation, ranges=ranges, ranges_peak=lambda: ranges("peak"), reconciled=reconciled,
-           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights, published=published, operator_peak=operator_peak, festival_dates=festival_dates, clean_pairs=clean_pairs, rain_errors=rain_errors, measures=measures, mcs=mcs, weekly=weekly, reserve=reserve)
+           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights, published=published, operator_peak=operator_peak, festival_dates=festival_dates, clean_pairs=clean_pairs, rain_errors=rain_errors, measures=measures, mcs=mcs, weekly=weekly, reserve=reserve, official_states=official_states, two_percent=two_percent)
 
 if __name__ == "__main__":
     for n in (sys.argv[1:] or ALL):

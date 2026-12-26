@@ -7,9 +7,11 @@ python explore.py gbm            LightGBM with the three weather inputs, quarter
 python explore.py gbmfc          LightGBM trained on archived temperature forecasts where they exist (from June 2021)
 python explore.py gru            the recurrent network of the main runs, half-years from July 2024, with the mean of both weather models
 python explore.py places         ridge with one weather place per area in place of up to three: table x_places
+python explore.py preliminary    ridge with one-day-ahead forecasts in place of the last five measured temperatures: table x_preliminary
 python explore.py choose         settings of a transformer, chosen on 2021-22 like all other settings: table x_transformer_settings
 python explore.py transformer    this transformer in place of the recurrent network, all half-years: table x_transformer
 python explore.py together       all additions in one system, step by step (needs level3.py ridge, gbm, fm and explore.py gru): table x_together
+python explore.py target         share of days with an error below 2 % for main system and all additions: table x_target
 python explore.py analyse        tables x_weather_models, x_trained_on_forecasts, x_fourth_member, x_ranges_by_season
 """
 import json
@@ -389,6 +391,51 @@ def places():
 STEPS = ("main system", "+ second weather model", "+ rain, humidity, sunshine", "+ recurrent network")
 
 
+def preliminary(last=5):
+    """How much depends on the last measured temperatures, which are preliminary in real use. Ridge L2 once more, but in the days t - 4 to t of every origin t
+    the temperature of the day is taken from the forecast issued one day before it. Its errors are larger than any later correction of a measured value."""
+    import analysis as A
+    import secondary as S
+    C, F = S.frame("energy")
+    org, hs = R.origins(C), [1, 2, 7]
+    eff = R.make_effects(C, "L2")
+    X1 = {s: np.concatenate([v[:C.n] for v in ([C.typed] if eff.nf else []) + ([C.pooled[s]] if eff.np_ else []) + [C.hinges("forecast", 1)[s]]], 1) for s in C.names}
+    Y = C.ly[C.names].to_numpy()
+    dow, doy = C.idx.dayofweek.to_numpy(), C.idx.dayofyear.to_numpy()
+    old = np.load(R.OUT / "energy_ridge_L2.npz")["P"].astype(float)
+    new = np.full(old.shape, np.nan)
+    row = {t: i for i, t in enumerate(org)}
+    for block in [org[i:i + R.EVERY] for i in range(0, len(org), R.EVERY)]:
+        u = block[0]
+        beta = eff.fit(u)
+        lo = max(0, u - 1460)
+        for j, s in enumerate(C.names):
+            a = Y[:, j] - eff.X[s] @ beta[s]
+            a1 = Y[:, j] - X1[s] @ beta[s]
+            a[max(block) + 1:] = np.nan
+            for h in hs:
+                X, z, L = core.lag_features(a, dow, doy, h)
+                r = np.arange(lo, u - h + 1)
+                r = r[np.isfinite(z[r]) & np.isfinite(X[r]).all(axis=1)]
+                b = core.ridge_fit(X[r], z[r], .5 ** ((u - h - r) / R.RIDGE["half_life2"]), k=R.RIDGE["ridge"])
+                for t in block:
+                    w = slice(t - 799, t + 1)
+                    m = a[w].copy()
+                    m[-last:] = a1[t - last + 1:t + 1]
+                    Xm, _, Lm = core.lag_features(m, dow[w], doy[w], h)
+                    fx = np.concatenate(([C.typed[t + h]] if eff.nf else []) + ([C.pooled[s][t + h]] if eff.np_ else []) + [C.hinges("forecast", h)[s][t + h]])
+                    new[row[t], j, h - 1] = Lm[-1] + Xm[-1] @ b + fx @ beta[s]
+                    if t == block[0] and j == 0 and h == 2:                          # the same steps without the change must give the forecast of the main run
+                        X0, _, L0 = core.lag_features(a[w], dow[w], doy[w], h)
+                        assert abs(L0[-1] + X0[-1] @ b + fx @ beta[s] - old[row[t], j, h - 1]) < 1e-5
+    rows = []
+    for h in hs:
+        for s, name in ((S.AREAS, "34 areas"), (S.INDIA, "India")):
+            c = A.rel_ci(F, new, old, h, series=s, draws=2000)
+            rows.append(dict(horizon=h, series=name, measured=np.nanmean(F.scaled(old)[:, s, h - 1]), replaced=np.nanmean(F.scaled(new)[:, s, h - 1]), change=c[0], low=c[1], high=c[2]))
+    put(rows, "x_preliminary")
+
+
 def systems():
     """Main system and additions, log forecasts [origin, series, horizon]. Every step keeps equal weights; nothing is tuned on the scored days."""
     import combine as K
@@ -442,5 +489,22 @@ def together():
     put(rows, "x_together_ranges")
 
 
+def target():
+    """The regulator's 2 % for the day-ahead forecast: main system and all additions in the 23 large areas and India, target days from 15 July 2024."""
+    import analysis as A
+    import secondary as S
+    C, F = S.frame("energy")
+    f = {k: np.load(core.DATA / f"weather_{k}.npz")["fc"] for k in ("mean", "ecmwf")}
+    big = [C.names.index(a) for a, on in zip(np.load(core.DATA / "weather_mean.npz")["areas"], (np.abs(f["mean"] - f["ecmwf"]) > 1e-6).any((0, 1))) if on]
+    L = A.Frame(C, R.origins(C), first="2024-07-15")
+    rows = []
+    for k, p in systems().items():
+        e = L.pct(p)[:, :, 1]
+        m = np.nanmean(e[:, big], 0)
+        low = lambda x: 100 * np.nanmean(np.where(np.isfinite(x), x < 2, np.nan), 0)
+        rows.append(dict(system=k, areas_below_2=int((m < 2).sum()), names="; ".join(C.names[j] for j, v in zip(big, m) if v < 2), mean_error=m.mean(), days_below_2=low(e[:, big]).mean(), india_error=np.nanmean(e[:, 39]), india_days_below_2=low(e[:, 39])))
+    put(rows, "x_target")
+
+
 if __name__ == "__main__":
-    {"weather": weather, "shifts": shifts, "gbm": gbm, "gbmfc": gbmfc, "gru": gru, "choose": choose, "transformer": transformer, "transformer_table": transformer_table, "places": places, "together": together, "analyse": analyse}[sys.argv[1]]()
+    {"target": target, "weather": weather, "shifts": shifts, "gbm": gbm, "gbmfc": gbmfc, "gru": gru, "choose": choose, "transformer": transformer, "transformer_table": transformer_table, "places": places, "preliminary": preliminary, "together": together, "analyse": analyse}[sys.argv[1]]()

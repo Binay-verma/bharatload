@@ -33,5 +33,10 @@
   "what": "Measured daily mean temperature, December 2012 to March 2019, one point per area; only for the exploratory runs with a longer history",
   "from": "Open-Meteo archive service, downloaded on 26 December 2026 with src/ops_v1/long_history.py fetch",
   "licence": "CC BY 4.0 (Open-Meteo.com)"
+ },
+ "nerpc_state_errors_dec2024.csv": {
+  "what": "Error (MAPE, %) of the day-ahead demand estimates of the seven state load despatch centres of the north-eastern region and of the region, 29 November 2024 to 2 January 2025, as printed in item 2.3",
+  "from": "North Eastern Regional Power Committee, minutes of the 222nd OCC meeting, 17 January 2025, https://nerpc.gov.in/wp-content/uploads/2025/01/MoM-for-222nd-OCCM-1.pdf; table read twice from the text of the PDF on 26 December 2026, both readings agree",
+  "licence": "public document of a government body; facts quoted with the source"
  }
 }

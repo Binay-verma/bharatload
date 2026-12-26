@@ -71,3 +71,5 @@
 - 26 December 2026, 09:51 IST. Added as descriptive during the audit: the energy of a whole week forecast on the first working day of the week before, which is the deadline of the grid code for weekly
   estimates (`secondary.py weekly`), and the capacity that would have covered the under-forecast of the daily peak on 95 and 99 % of the days (`secondary.py reserve`). The figures for India's peak (95 %) had been seen before
   this line was written. Both use forecasts that were already made.
+- 26 December 2026, 09:59 IST. Added as exploratory during the audit, before its result was known: ridge with one-day-ahead temperature forecasts in place of the measured temperatures of the last five days
+  before the origin (`explore.py preliminary`), as an upper bound for the effect of preliminary weather values.
