@@ -55,3 +55,7 @@
   `level3.py` also makes L3 forecasts with the mean temperature of both weather models (files `L3both`), and the recurrent network of the main run is trained again with the same seeds for the half-years from
   July 2024 (`explore.py gru`), because its weights had not been stored.
 - 26 December 2026, 06:25 IST. Added as descriptive, after all results of the main models had been seen: the model confidence set of Hansen, Lunde and Nason (`secondary.py mcs`), blocks of 28 days as in the other tests.
+- 26 December 2026, 07:06 IST, before any result with a longer history was known. Added as exploratory: the models of the main system with demand from 2013 on instead of 2019 (`long_history.py`), to see whether six more
+  years of every festival improve the forecasts on festival days. Same settings; demand of 2013 to 2018 from the compilation of Hunt and Bloomfield, measured temperature from the Open-Meteo archive.
+- 26 December 2026, 06:47 to 07:06 IST. A script for a new forecast every day after the end of the study was written (`daily.py`). It uses the main system without any change of a setting. Its forecasts are not part of the
+  back-test.
