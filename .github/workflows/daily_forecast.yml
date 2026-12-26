@@ -2,8 +2,9 @@
 #
 # To switch it off: Actions > daily forecast > ... > Disable workflow. To start it by hand: Actions > daily forecast > Run workflow.
 #
-# Grid-Sentinel adds the report of the day before at about 12:00 or 19:00 Indian time, so there are two runs: 14:47 (09:17 UTC) and 20:17 (14:47 UTC).
-# The second one ends quickly if the first one has done the work.
+# Grid-Sentinel adds the report of the day before at about 12:00 or 19:00 Indian time, so there are three runs: 14:47 (09:17 UTC),
+# 20:17 (14:47 UTC) and 22:17 (16:47 UTC). A run ends quickly if there is no new report or an earlier one has done the work. A day-ahead forecast counts
+# in the test of 2027 only if it is made before midnight (docs/ops_v1/PROSPECTIVE_2027.md).
 # It also runs when this file or daily.py is changed, as a test.
 # The licence of TimesFM-3.0 allows non-commercial use only.
 # The commits carry the name of the owner of the repository; their message says that they are automatic.
@@ -12,6 +13,7 @@ on:
   schedule:
     - cron: "17 9 * * *"
     - cron: "47 14 * * *"
+    - cron: "47 16 * * *"
   workflow_dispatch:
   push:
     branches: [main]

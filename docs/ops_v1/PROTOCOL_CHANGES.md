@@ -84,3 +84,14 @@
 - 26 December 2026, 19:18 IST. The report for 25 December appeared in Grid-Sentinel in the evening and was added with `daily.py update` (no value repaired). The live forecast of commit 4ce541c
   (02:14 IST) was scored with `daily.py score`. India: energy +1.65 % (outside the 80 % range; value of the week before 1.38 %), peak +0.42 %. 34 areas: energy 3.20 %, peak 3.74 %. No new forecast
   was made on this day, because the weather service refused further requests (daily limit).
+- 26 December 2026, 23:28 IST, before any forecast for a quarter hour of Delhi had been scored. Added as exploratory, to close a gap named in the audit: the method of the quarter-hour extension, unchanged, on the 15-minute
+  demand of one state, Delhi, made from the public 5-minute load of its state centre (`quarter.py delhi_fm`, `quarter.py delhi`). Target days 1 May 2023 to 12 January 2026, where the public file ends. Cleaning, fixed before
+  scoring: a quarter hour is the mean of its valid 5-minute values; a value more than 30 % away from the median of the two hours around it counts as missing; a day with more than six missing quarter hours is not scored.
+  The two comparisons are with the same weekday of last week and with last week's shape and the same energy forecast.
+- 26 December 2026, 23:28 IST. Added as descriptive, after the result was seen: the live errors that the website EnergyMap shows for nine states, next to our errors for the daily energy and peak on the last 28 days of the
+  study (`secondary.py energymap_states`). The website does not say which 28 days it uses.
+- 26 December 2026, 23:33 IST. The combination L2 has a name in the paper: BharatLoad. Nothing in it changed.
+- 26 December 2026, 23:33 IST, before the first target day. Rules of a prospective test on the daily forecasts for January to June 2027 (`PROSPECTIVE_2027.md`, `prospective.py`). The daily job runs on GitHub since
+  26 December 2026; its first forecast was made at 23:30 IST from the report of 25 December.
+- 26 December 2026, 23:40 IST. Result for the quarter hours of Delhi on 955 days: 4.38 %, against 9.58 % for the same weekday of last week and 5.33 % for last week's shape with the same energy forecast. The check for
+  display errors looks one hour ahead at the end of a day, but it removed no value at all, so no forecast depends on it.

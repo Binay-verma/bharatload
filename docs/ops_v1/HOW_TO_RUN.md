@@ -38,7 +38,7 @@ the long runs (`gru`, `explore.py gbm` and `gbmfc`, `long_history.py gbm`) store
 | Command | What it writes |
 |---|---|
 | `python src/ops_v1/primary.py` | the seven tests and the accuracy tables |
-| `python src/ops_v1/secondary.py` | all other tables (`s_*.csv`); one table alone: for example `secondary.py mcs`, `published`, `weekly` (energy of a week), `reserve`, `official_states` (errors reported by seven state centres), `two_percent` |
+| `python src/ops_v1/secondary.py` | all other tables (`s_*.csv`); one table alone: for example `secondary.py mcs`, `published`, `weekly` (energy of a week), `reserve`, `official_states` (errors reported by seven state centres), `energymap_states` (live errors of a website), `two_percent` |
 | `python src/ops_v1/explore.py weather`, `shifts`, `gbm`, `gbmfc`, `analyse` | the exploratory comparisons (`x_*.csv`) |
 | `python src/ops_v1/level3.py fetch`, `build`, `ridge`, `gbm`, `fm FOLDER`, `analyse` | rain, humidity and sunshine from 2024 |
 | `python src/ops_v1/explore.py gru`, `together` | all additions in one system (after `level3.py`) |
@@ -49,11 +49,13 @@ the long runs (`gru`, `explore.py gbm` and `gbmfc`, `long_history.py gbm`) store
 | `python src/ops_v1/quarter.py fm MODEL` (three models), `run`, `analyse` | the 96 quarter hours of the next day for India; rules in `PROTOCOL_QUARTER_HOURS.md` |
 | `python src/ops_v1/quarter.py extended` | the quarter hours with the daily energy of the system with all additions |
 | `python src/ops_v1/quarter.py regions_fm MODEL`, `regions` | the same method on the hourly demand of the five regions, 2023 to April 2024 |
+| `DELHI_FILE=FILE python src/ops_v1/quarter.py delhi_fm MODEL`, `delhi` | the same method on the quarter hours of Delhi, May 2023 to January 2026; `SOURCES.json` says where the file comes from |
 | `python src/ops_v1/long_history.py fetch`, `build`, `check`, `ridge`, `gbm`, `analyse` | the same models with demand from 2013 on (exploratory) |
 | `python src/ops_v1/check_numbers.py` | computes the main numbers a second time with separate code and compares. In a fresh copy of the repository it takes the small copies of the forecasts, so it runs at once (about one minute) without any model |
 | `python src/ops_v1/live.py write` | the forecast for the next 14 days |
 | `python src/ops_v1/live.py score ENERGY.csv PEAK.csv` | compares that forecast with values published later |
-| `python src/ops_v1/daily.py` | loads the newest report and weather, makes a new 14-day forecast and scores all earlier ones; files in `data/ops_v1_daily`. Packages: `requirements-daily.txt`. `daily_forecast.yml` runs it every day on GitHub when it is switched on (the file says how) |
+| `python src/ops_v1/daily.py` | loads the newest report and weather, makes a new 14-day forecast and scores all earlier ones; files in `data/ops_v1_daily`. Packages: `requirements-daily.txt`. `.github/workflows/daily_forecast.yml` runs it every day on GitHub |
+| `python src/ops_v1/prospective.py run` | the three tests on the daily forecasts for January to June 2027, rules in `PROSPECTIVE_2027.md`; `power` applies the same tests to the back-test |
 | `python src/ops_v1/pack_forecasts.py` | small copies of the main forecasts in `results/ops_v1/forecasts/`; the file says how to read them |
 | `python src/ops_v1/figures.py` | the figures |
 | `python src/ops_v1/paper.py` | paper and supplement as Word, PDF and LaTeX. Every number in the text is read from the tables; `numbers_used.csv` lists them |

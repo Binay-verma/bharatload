@@ -43,5 +43,16 @@
   "what": "Days that the state load despatch centres of Telangana, Andhra Pradesh and Karnataka named in monthly meetings because of large load forecast errors (approximate values, %)",
   "from": "Southern Regional Power Committee, minutes of the 194th OCC meeting (August 2022) https://www.srpc.kar.nic.in/website/2022/meetings/occ/minutes194occm.pdf and of the 196th OCC meeting (October 2022) https://www.srpc.kar.nic.in/website/2022/meetings/occ/minutes196occm.pdf; read on 26 December 2026 from the text that a search engine returned for these files, because the site itself did not answer",
   "licence": "public documents of a government body; facts quoted with the source"
+ },
+ "energymap_states_dec2026.csv": {
+  "what": "Median daily error (%) of the live 48-hour demand forecasts of nine states on the website EnergyMap, next day and day after; 28 days without special events, checked by the website against its own demand series; read on 26 December 2026",
+  "from": "https://www.energymap.in/states/<state> (EnergyMap Data Private Limited)",
+  "licence": "CC BY 4.0 as stated on the website; facts quoted with the source"
+ },
+ "Delhi, 5-minute load (not stored here)": {
+  "what": "Load of Delhi in MW every five minutes, 1 April 2023 to 12 January 2026, collected from the website of the state load despatch centre of Delhi (delhisldc.org); used by quarter.py delhi_fm and quarter.py delhi, which take the path of the file from the variable DELHI_FILE",
+  "from": "Kaggle dataset 'Delhi Electricity Load Data (5-min resolution)', https://www.kaggle.com/datasets/prash4nt/delhi-sldc-load-data-5-min-resolution, through the unchanged copy in https://github.com/Swastik2740S/From-Diurnal-to-Bimodal-Measuring-the-Nocturnal-Shift-in-Delhi-s-Peak-Electricity-Demand (Dataset/power data/5_min_2023to2026.csv), loaded on 26 December 2026",
+  "sha256": "c76cb50f274efae548b62740a4542c3d23652ff914b32f5246c93de01ab2581f",
+  "licence": "terms of the uploader, which we could not read; for this reason the file is not part of this repository, only the forecasts' daily errors"
  }
 }

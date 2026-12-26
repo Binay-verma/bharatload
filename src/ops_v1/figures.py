@@ -113,7 +113,7 @@ def fig2_system():
     box(ax, 7.0, 4.75, 2.75, 1.75, "Ridge (stage 2)", ["one regression per series", "and horizon on the", "adjusted series"], md)
     box(ax, 7.0, 2.5, 2.75, 1.75, "Foundation models", ["Chronos-2, TimesFM-3.0,", "Chronos-3-small read", "the adjusted series"], md)
     box(ax, 7.0, .25, 2.75, 1.75, "LightGBM", ["one model for all series", "in each of five", "horizon groups"], md)
-    box(ax, 10.75, 3.4, 3.35, 2.1, "Combination", ["mean of the three on the", "log scale; ranges from its", "own errors in the last year"], out, ORANGE)
+    box(ax, 10.75, 3.4, 3.35, 2.1, "BharatLoad", ["mean of the three on the", "log scale; ranges from its", "own errors in the last year"], out, ORANGE)
     box(ax, 10.75, .6, 3.35, 1.9, "Forecast", ["1 to 14 days ahead for", "40 series, energy and peak,", "with 80 % ranges"], "#FFFFFF", ORANGE)
     for y in (5.62, 3.37, 1.12):                                  # the three inputs feed one line
         ax.plot([2.6, 3.0], [y, y], color=INK, lw=.9)
@@ -370,11 +370,11 @@ def fig10_operator():
     d = pd.read_csv(TAB / "s_operator_daily.csv", parse_dates=["date"]).set_index("date")
     m = d[["operator", "combination L2"]].resample("MS").mean(); n = d.operator.resample("MS").count(); m = m[n >= 10]
     x = m.index
-    ax.plot(x, m.operator, color=ORANGE, marker="s", ms=3, lw=1.1, label="Grid-India, as published"); ax.plot(x, m["combination L2"], color=INK, marker="o", ms=3, lw=1.6, label="combination (L2)")
+    ax.plot(x, m.operator, color=ORANGE, marker="s", ms=3, lw=1.1, label="Grid-India, as published"); ax.plot(x, m["combination L2"], color=INK, marker="o", ms=3, lw=1.6, label="BharatLoad")
     ax.set_ylabel("Mean absolute error (%)"); ax.set_title("Day-ahead, all-India energy, monthly mean"); ax.set_ylim(0, None); ax.legend(loc="lower left", fontsize=7.5, ncols=2); ax.grid(axis="y", color=LIGHT, lw=.5); ax.set_axisbelow(True); letter(ax, "a", -.1)
     import matplotlib.dates as md
     ax.xaxis.set_major_locator(md.MonthLocator(bymonth=(1, 7))); ax.xaxis.set_major_formatter(md.DateFormatter("%b %Y"))
-    for k, c, lw, n_ in (("operator", ORANGE, 1.2, "Grid-India"), ("combination L2", INK, 1.8, "combination")):
+    for k, c, lw, n_ in (("operator", ORANGE, 1.2, "Grid-India"), ("combination L2", INK, 1.8, "BharatLoad")):
         v = np.sort(d[k].to_numpy()); bx.plot(v, 100 * np.arange(1, len(v) + 1) / len(v), color=c, lw=lw, label=n_)
     bx.set_xlim(0, 8); bx.set_ylim(0, 100); bx.set_xlabel("Absolute error of a day (%)"); bx.set_ylabel("Share of days (%)"); bx.set_title("Distribution over days"); bx.legend(loc="lower right", fontsize=7.5)
     bx.grid(color=LIGHT, lw=.5); bx.set_axisbelow(True); letter(bx, "b", -.24)
@@ -420,13 +420,13 @@ def fig11_quarter():
     ax.legend(loc="lower right", bbox_to_anchor=(1, .985), ncols=3, fontsize=7.5, borderaxespad=0); letter(ax, "a", -.055)
     b = pd.read_csv(TAB / "s_quarter_by_block.csv", index_col=0)
     h = b.index.to_numpy() / 4
-    for k, c, ls, lw, n in (("last week", "#9AA1A9", ":", 1.3, "same weekday of last week"), ("last week's shape", GREEN, "--", 1.2, "last week's shape, our energy"), ("system", INK, "-", 1.8, "system"), ("system, energy known", PURPLE, "-.", 1.2, "system, energy known")):
+    for k, c, ls, lw, n in (("last week", "#9AA1A9", ":", 1.3, "same weekday of last week"), ("last week's shape", GREEN, "--", 1.2, "last week's shape, our energy"), ("system", INK, "-", 1.8, "BharatLoad"), ("system, energy known", PURPLE, "-.", 1.2, "BharatLoad, energy known")):
         bx.plot(h, b[k], color=c, ls=ls, lw=lw, label=n)
     bx.set_xlim(0, 24); bx.set_xticks(range(0, 25, 4)); bx.set_ylim(0, None); bx.set_xlabel("Hour of the day"); bx.set_ylabel("Mean absolute error (%)"); bx.set_title("Error by time of day"); bx.grid(axis="y", color=LIGHT, lw=.5); bx.set_axisbelow(True)
     bx.legend(loc="upper center", bbox_to_anchor=(.5, -.24), ncols=2, fontsize=7.5); letter(bx, "b", -.12)
     d = pd.read_csv(TAB / "s_quarter_daily.csv", index_col=0, parse_dates=True)
     d = d[["operator, published", "system"]].dropna()
-    for k, c, lw, n in (("operator, published", ORANGE, 1.2, "Grid-India, as published"), ("system", INK, 1.8, "system")):
+    for k, c, lw, n in (("operator, published", ORANGE, 1.2, "Grid-India, as published"), ("system", INK, 1.8, "BharatLoad")):
         v = np.sort(d[k].to_numpy()); cx.plot(v, 100 * np.arange(1, len(v) + 1) / len(v), color=c, lw=lw, label=n)
     cx.set_xlim(0, 11); cx.set_xticks(range(0, 11, 2)); cx.set_ylim(0, 100); cx.set_xlabel("Mean error of a day over 96 values (%)"); cx.set_ylabel("Share of days (%)"); cx.set_title(f"{len(d)} days in 2026"); cx.grid(color=LIGHT, lw=.5); cx.set_axisbelow(True)
     cx.legend(loc="lower right", fontsize=7.5); letter(cx, "c", -.2)

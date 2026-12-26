@@ -161,9 +161,52 @@ def quarter_hours():
     same("quarter hours, operator on these days", g[both].mean(), t.loc["Q3", "mean_second"], 1e-6)
 
 
+def single_states():
+    """Nine states on the last 28 days of the study, and the quarter hours of Delhi (only if DELHI_FILE names the load file)."""
+    t = pd.read_csv(TAB / "s_energymap_states.csv").set_index("area").iloc[:9]
+    for target in ("energy", "peak"):
+        for h in (1, 2):
+            e = (100 * (combination(target, "L2", h) / actual(target) - 1).abs()).loc["2026-11-27":"2026-12-24", t.index].median()
+            same(f"nine states, {target}, h{h}, mean of the medians", e.mean(), t[f"ours_{target}_h{h}"].mean(), 1e-4)
+            same(f"nine states, {target}, h{h}, largest difference", (e - t[f"ours_{target}_h{h}"]).abs().max(), 0, 1e-4 if not PACKED else .03)
+    if "DELHI_FILE" not in os.environ:
+        print("--  quarter hours of Delhi: not checked, the load file is not here")
+        return
+    d = pd.read_csv(os.environ["DELHI_FILE"])
+    d["time"] = pd.to_datetime(d.timestamp, dayfirst=True)
+    d = d[pd.to_numeric(d.load_MW, errors="coerce") > 0].drop_duplicates("time")
+    d["day"], d["block"] = d.time.dt.normalize(), d.time.dt.hour * 4 + d.time.dt.minute // 15
+    q = d.groupby(["day", "block"]).load_MW.mean().unstack().reindex(columns=range(96))
+    q = q.reindex(pd.date_range(q.index[0], q.index[-1]))
+    flat = pd.Series(q.to_numpy().ravel())
+    level = flat.rolling(9, center=True, min_periods=3).median()
+    flat = flat.where((flat - level).abs() < .3 * level)
+    q = pd.DataFrame(flat.to_numpy().reshape(-1, 96), index=q.index)
+    full = q.isna().sum(axis=1) <= 6
+    q = q.interpolate(axis=1, limit_direction="both")[full].reindex(q.index)
+    ratio = (q.mean(axis=1) * .024 / actual("energy")["Delhi"].reindex(q.index)).rolling(28, min_periods=10).median()
+    f, e = combination("energy", "L2", 2)["Delhi"], {}
+    shape = []
+    for m in ("chronos2", "timesfm3", "chronos3s"):
+        z = np.load(ROOT / f"results/ops_v1/quarter/delhi_{m}.npz")
+        shape.append(pd.DataFrame(z["P"].astype(float), index=pd.DatetimeIndex(z["day"])))
+    shape = np.exp(sum(shape) / 3)
+    for day in shape.index:
+        if q.loc[day].notna().all():
+            x = shape.loc[day].to_numpy()
+            e[day] = 100 * np.mean(np.abs(f.loc[day] * 1000 / 24 * ratio.get(day - pd.Timedelta(days=2), np.nan) * x / x.mean() / q.loc[day].to_numpy() - 1))
+    e = pd.Series(e)
+    k = pd.read_csv(TAB / "s_quarter_delhi_daily.csv", index_col=0, parse_dates=True)
+    e = e.reindex(k.index)                                                           # the table keeps the days on which every method has a value
+    t = pd.read_csv(TAB / "s_quarter_delhi.csv").set_index("days")
+    same("quarter hours of Delhi, days", e.notna().sum(), t.loc["all days", "n"], 0)
+    same("quarter hours of Delhi, mean error", e.mean(), t.loc["all days", "system"], 2e-3)
+
+
 def later():
     """Numbers that were added after the main tests: quarter hours, rain with humidity and sunshine, all additions together, transformer, longer history, weekly energy."""
     quarter_hours()
+    single_states()
     y = actual("energy")
     big = [str(a) for a in np.load(DATA / "weather_l3.npz")["areas"]]
 

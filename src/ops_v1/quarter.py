@@ -10,6 +10,8 @@ python quarter.py analyse     tables s_quarter_*.csv
 python quarter.py extended    the same with the daily energy of the system with all additions (exploratory)
 python quarter.py regions_fm MODEL    the same method on hourly demand of the five regions and India, target days January 2023 to April 2024 (exploratory)
 python quarter.py regions     table s_hourly_regions.csv
+python quarter.py delhi_fm MODEL    the same method on the quarter hours of Delhi, target days May 2023 to 12 January 2026 (exploratory; DELHI_FILE names the load file)
+python quarter.py delhi       table s_quarter_delhi.csv
 """
 import os
 import sys
@@ -26,6 +28,7 @@ SRC = core.DATA / "source"
 HOURLY, QUARTER = SRC / "gs_hourly_load.csv.gz", SRC / "gs_quarter_hours.csv.gz"
 REGIONAL = SRC / "gs_hourly_regions.csv.gz"
 OUT = core.RESULTS / "quarter"
+WEIGHTS = Path(os.environ.get("FM_MODELS", core.ROOT / "models"))            # folder with the weights of the foundation models (from Hugging Face)
 MODELS = {"chronos2": "chronos-2", "timesfm3": "timesfm-3.0-pytorch", "chronos3s": "chronos-3-small"}
 TEST = (pd.Timestamp("2025-01-01"), pd.Timestamp("2026-12-24"))
 DEV = (pd.Timestamp("2021-07-01"), pd.Timestamp("2022-12-31"))
@@ -36,7 +39,7 @@ SET = dict(half_life=730., ridge=1.0)                        # chosen by develop
 
 
 # ---------------------------------------------------------------- data
-def data(folder="/home/claude/work/ext/gridsentinel/Dataset"):
+def data(folder=os.environ.get("GS_DIR", "Dataset")):
     f = Path(folder)
     h = pd.read_csv(f / "study1_hourly.csv", usecols=["datetime", "National Hourly Demand"]).rename(columns={"datetime": "time", "National Hourly Demand": "India"})
     h.to_csv(HOURLY, index=False)
@@ -173,7 +176,7 @@ def fm(model, what="test", context_steps=2048, batch=16):
     if what == "develop":
         T = pd.DatetimeIndex([t + pd.Timedelta(days=i % 7) for i, t in enumerate(T) if t + pd.Timedelta(days=i % 7) <= b])
     Z.H = LEAD * n
-    root = Path("/home/claude/work/models") / MODELS[model]
+    root = WEIGHTS / MODELS[model]
     m = {"chronos2": lambda: Z.Chronos2(str(root)), "chronos3s": lambda: Z.Chronos3(str(root), "chronos3s"), "timesfm3": lambda: Z.TimesFM3(str(root), batch=batch)}[model]()
     y = np.log(x.to_numpy(float).ravel())
     pos = {t: i for i, t in enumerate(x.index)}
@@ -379,7 +382,7 @@ def regions_fm(model, context_steps=2048, batch=16):
     import fm as Z
     torch.set_num_threads(int(os.environ.get("THREADS", 1)))
     Z.H = LEAD * 24
-    root = Path("/home/claude/work/models") / MODELS[model]
+    root = WEIGHTS / MODELS[model]
     m = {"chronos2": lambda: Z.Chronos2(str(root)), "chronos3s": lambda: Z.Chronos3(str(root), "chronos3s"), "timesfm3": lambda: Z.TimesFM3(str(root), batch=batch)}[model]()
     T = pd.date_range(*REG)
     t0, out = time.time(), {}
@@ -420,6 +423,82 @@ def regions():
     t = pd.DataFrame(rows)
     t.to_csv(core.RESULTS / "tables/s_hourly_regions.csv", index=False)
     print(t.round(3).to_string())
+
+
+# ---------------------------------------------------------------- quarter hours of one state: Delhi (exploratory)
+DEL = (pd.Timestamp("2023-05-01"), pd.Timestamp("2026-01-12"))               # the load file begins on 1 April 2023; the models need about 21 days of history
+
+
+def delhi_blocks():
+    """Day x 96 table in MW from the 5-minute load of the state centre of Delhi (columns timestamp, load_MW). The file is not part of this repository: see SOURCES.json."""
+    d = pd.read_csv(os.environ["DELHI_FILE"])
+    time_ = pd.to_datetime(d.timestamp, format="%d-%m-%Y %H:%M")
+    v = pd.to_numeric(d.load_MW, errors="coerce")
+    s = pd.Series(v.where(v > 0).to_numpy(), index=time_)
+    s = s[~s.index.duplicated()]
+    g = s.resample("15min")
+    q = g.mean().where(g.count() >= 1)                                          # one value of three is enough for a quarter hour
+    x = pd.DataFrame(dict(day=q.index.normalize(), b=q.index.hour * 4 + q.index.minute // 15, v=q.to_numpy())).pivot(index="day", columns="b", values="v").reindex(columns=range(96))
+    x = x.reindex(pd.date_range(x.index[0], x.index[-1]))
+    m = x.stack().rolling(9, center=True, min_periods=3).median().unstack()     # a jump of more than 30 % for less than an hour is an error of the display
+    x = x.where((x / m - 1).abs() < .3)
+    few = x.isna().sum(axis=1) <= 6
+    return x.interpolate(axis=1, limit_direction="both").where(few)
+
+
+def delhi_fm(model, context_steps=2048, batch=16):
+    import torch
+    import fm as Z
+    torch.set_num_threads(int(os.environ.get("THREADS", 1)))
+    Z.H = LEAD * 96
+    root = WEIGHTS / MODELS[model]
+    m = {"chronos2": lambda: Z.Chronos2(str(root)), "chronos3s": lambda: Z.Chronos3(str(root), "chronos3s"), "timesfm3": lambda: Z.TimesFM3(str(root), batch=batch)}[model]()
+    x = filled(delhi_blocks()).ffill()
+    T = pd.date_range(*DEL)
+    y = np.log(x.to_numpy(float).ravel()); pos = {t: i for i, t in enumerate(x.index)}
+    H = [y[max(0, (pos[t] - LEAD + 1) * 96 - context_steps):(pos[t] - LEAD + 1) * 96] for t in T]
+    t0, Q = time.time(), []
+    for i in range(0, len(H), batch):
+        Q.append(m(H[i:i + batch], batch=batch)[:, -96:, 4])
+        if i // batch % 10 == 0:
+            print(model, "Delhi", i + len(Q[-1]), "of", len(H), round(time.time() - t0), "s", flush=True)
+    OUT.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(OUT / f"delhi_{model}.npz", day=T.values.astype("datetime64[D]"), P=np.concatenate(Q).astype(np.float32))
+
+
+def delhi():
+    import analysis as A
+    import combine as K
+    import run_local as R
+    C = context.Context("energy")
+    T = pd.date_range(*DEL)
+    x = delhi_blocks()
+    y, act = filled(x), x.reindex(T)
+    ok = act.notna().all(axis=1)
+    j = C.names.index("Delhi")
+    e = pd.Series(np.exp(K.combination("energy", "L2")[:, j, LEAD - 1]), index=C.idx[R.origins(C)] + pd.Timedelta(days=LEAD))
+    k = (x.mean(axis=1) * 24 / 1000 / C.Yact["Delhi"].reindex(x.index)).rolling(28, min_periods=10).median().shift(LEAD)
+    lev, true = (e * 1000 / 24 * k.reindex(e.index)).reindex(T), (C.Yact["Delhi"].reindex(T) * 1000 / 24 * k.reindex(T))
+    f = pd.DataFrame(sum(np.load(OUT / f"delhi_{m}.npz")["P"].astype(float) for m in MODELS) / len(MODELS), index=T, columns=x.columns)
+    norm = lambda p: p.sub(np.log(np.exp(p).mean(axis=1)), axis=0)
+    up = lambda p, l: np.exp(norm(p)).mul(l, axis=0)
+    Q = {"last week": y.shift(7).loc[T], "last week's shape": up(shape(y).shift(7).loc[T], lev), "foundation models, direct": np.exp(f), "system": up(f, lev), "system, energy known": up(f, true)}
+    day = pd.DataFrame({n: (100 * (q / act - 1).abs()).mean(axis=1).where(ok) for n, q in Q.items()}).dropna()
+    rows = []
+    for tag, on in (("all days", day.index >= T[0]), ("2023 from May", day.index.year == 2023), ("2024", day.index.year == 2024), ("2025 to January 2026", day.index.year >= 2025)):
+        d = day[on]
+        r = A.test_series((d["system"] - d["last week's shape"]).to_numpy(float))
+        w = A.test_series((d["system"] - d["last week"]).to_numpy(float))
+        P = Q["system"].loc[d.index]; Y = act.loc[d.index]
+        rows.append(dict(days=tag, n=len(d), **d.mean().to_dict(), median=d["system"].median(), daily_energy=(100 * (lev / true - 1).abs()).reindex(d.index).mean(), change=100 * (d["system"].mean() / d["last week's shape"].mean() - 1), p=r["p"],
+                         change_week=100 * (d["system"].mean() / d["last week"].mean() - 1), p_week=w["p"], below_2=100 * (d["system"] < 2).mean(),
+                         peak_error=float((100 * (P.max(axis=1) / Y.max(axis=1) - 1).abs()).mean()), peak_time=float(((P.idxmax(axis=1) - Y.idxmax(axis=1)).abs() <= 4).mean() * 100),
+                         ratio=float((x.mean(axis=1) * 24 / 1000 / C.Yact["Delhi"].reindex(x.index)).loc[d.index].median())))
+    t = pd.DataFrame(rows)
+    t["times"] = t["system"] / t["daily_energy"]
+    t.to_csv(core.RESULTS / "tables/s_quarter_delhi.csv", index=False)
+    day.rename_axis("date").round(4).to_csv(core.RESULTS / "tables/s_quarter_delhi_daily.csv")
+    print(t.round(3).T.to_string())
 
 
 if __name__ == "__main__":

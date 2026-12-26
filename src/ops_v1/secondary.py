@@ -621,6 +621,24 @@ def official_states():
     write(pd.concat([d, pd.DataFrame([dict(area="mean of the seven states", **m)])], ignore_index=True), "official_states", False)
 
 
+def energymap_states():
+    """Median daily errors of the live state forecasts on the website EnergyMap (28 days, read on 26 December 2026) and ours on the last 28 days of the study.
+    The website does not say which 28 days it uses and whether its daily error is a mean over hours, so this is a rough comparison."""
+    g = pd.read_csv(core.DATA / "source/energymap_states_dec2026.csv", index_col=0)
+    r = {}
+    for t in ("energy", "peak"):
+        C, F = frame(t)
+        for k, P in (("ours", K.combination(t, "L2")), ("naive", K.load(t, "naive", "L0"))):
+            e = F.pct(P)
+            for h in (1, 2):
+                x = pd.DataFrame(e[:, :, h - 1], index=dates(F, h), columns=C.names).loc["2026-11-27":"2026-12-24", g.index]
+                assert len(x) == 28
+                r[f"{k}_{t}_h{h}"], r[f"{k}_{t}_h{h}_mean"] = x.median(), x.mean()
+    d = g.join(pd.DataFrame(r)).rename_axis("area").reset_index()
+    m = d.drop(columns="area").mean()
+    write(pd.concat([d, pd.DataFrame([dict(area="mean of the nine states", **m)])], ignore_index=True), "energymap_states", False)
+
+
 def named_days():
     """Eight days of 2022 that three southern state centres named because their own forecast errors were large. They lie before the test period."""
     g = pd.read_csv(core.DATA / "source/srpc_named_days_2022.csv", parse_dates=["date"])
@@ -653,7 +671,7 @@ def two_percent():
 
 ALL = dict(weather=weather, weather_peak=lambda: weather("peak"), states=states, states_peak=lambda: states("peak"), periods=periods, periods_peak=lambda: periods("peak"),
            hot=hot, festivals=festivals, encodings=encodings, foundation=foundation, ranges=ranges, ranges_peak=lambda: ranges("peak"), reconciled=reconciled,
-           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights, published=published, operator_peak=operator_peak, festival_dates=festival_dates, clean_pairs=clean_pairs, rain_errors=rain_errors, measures=measures, mcs=mcs, weekly=weekly, reserve=reserve, official_states=official_states, named_days=named_days, two_percent=two_percent)
+           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights, published=published, operator_peak=operator_peak, festival_dates=festival_dates, clean_pairs=clean_pairs, rain_errors=rain_errors, measures=measures, mcs=mcs, weekly=weekly, reserve=reserve, official_states=official_states, named_days=named_days, energymap_states=energymap_states, two_percent=two_percent)
 
 if __name__ == "__main__":
     for n in (sys.argv[1:] or ALL):
