@@ -98,3 +98,4 @@
 - 27 December 2026, 00:49 IST, before the first target day. `PROSPECTIVE_2027.md` now says that ridge and LightGBM are fitted again on newer data by the fixed rules, as they always were in `daily.py`. Before, the sentence
   could be read as if all models were frozen. No rule and no program changed.
 - 27 December 2026, 01:02 IST. The prospective test was registered on OSF at 01:01 IST (https://osf.io/ts653), before the first target day. `PROSPECTIVE_2027.md` and `prospective.py` are unchanged since the checksums in the registration.
+- 27 December 2026, 01:24 IST. The daily job moves to the public repository https://github.com/Binay-verma/bharatload. The job in the private repository is skipped from now on. Program, settings and times are the same.

@@ -25,6 +25,7 @@ permissions:
 concurrency: daily-forecast
 jobs:
   forecast:
+    if: github.repository == 'Binay-verma/bharatload'                # only the public repository makes the forecasts, not the private one or a copy
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
