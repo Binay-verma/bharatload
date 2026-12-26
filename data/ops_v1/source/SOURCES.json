@@ -5,7 +5,7 @@
   "commit": "daf6b41fdaee87574c00f2cadf6e8224c187f135",
   "commit_date": "2026-12-25T06:33:07Z",
   "licence": "CC BY-SA 4.0 (Open-Meteo weather files: CC BY 4.0)",
-  "note": "gs_study1_totals.csv.gz keeps only the regional and national energy, shortage and demand columns of study1_daily.csv; the others are complete copies"
+  "note": "gs_study1_totals.csv.gz keeps only the regional and national energy, shortage and demand columns of study1_daily.csv; gs_hourly_load.csv.gz (India) and gs_hourly_regions.csv.gz (five regions) are the demand columns of study1_hourly.csv, January 2019 to April 2024; gs_quarter_hours.csv.gz is the demand met of India in quarter hours from 4 November 2024; the others are complete copies"
  },
  "zenodo_state_energy_peak_2019_2024.csv.gz": {
   "what": "Daily state peak met (and energy), Dec 2018 to 27 Apr 2024, used only to fill and arbitrate; energy is taken from the original Zenodo table in data/raw",
@@ -23,5 +23,15 @@
   "from": "Open-Meteo archive, previous-runs and forecast services, downloaded on 25 December 2026 with tools/weather_downloader/weather_downloader.html; every request is listed in request_log.csv inside the file",
   "licence": "CC BY 4.0 (Open-Meteo.com)",
   "md5": "48a16b41cef9f925f2c7dc971c4da8c4"
+ },
+ "l3_gfs_previous_days.csv.gz": {
+  "what": "Archived GFS forecasts of rain, relative humidity and solar radiation, 1 to 7 days before, for one point in each of the 23 large areas, January 2024 to December 2026 (daily sums and means made from the hourly values)",
+  "from": "Open-Meteo previous-runs service, downloaded on 26 December 2026 with src/ops_v1/level3.py fetch",
+  "licence": "CC BY 4.0 (Open-Meteo.com)"
+ },
+ "temperature_2013_2018.csv.gz": {
+  "what": "Measured daily mean temperature, December 2012 to March 2019, one point per area; only for the exploratory runs with a longer history",
+  "from": "Open-Meteo archive service, downloaded on 26 December 2026 with src/ops_v1/long_history.py fetch",
+  "licence": "CC BY 4.0 (Open-Meteo.com)"
  }
 }
