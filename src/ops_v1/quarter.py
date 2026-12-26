@@ -415,7 +415,8 @@ def regions():
         day = pd.DataFrame({n: (100 * (q / act - 1).abs()).mean(axis=1).where(ok) for n, q in Q.items()}).dropna()
         d = (day["system"] - day["last week's shape"]).to_numpy(float)
         r = A.test_series(d)
-        rows.append(dict(series=s, days=len(day), **day.mean().to_dict(), change=100 * (day["system"].mean() / day["last week's shape"].mean() - 1), p=r["p"], ratio=float((x.mean(axis=1) * 24 / 1000 / C.Yact[s].reindex(x.index)).loc[T[0]:].median())))
+        energy = (100 * (lev / true - 1).abs()).reindex(day.index).mean()                       # error of the mean demand of the day, the same days
+        rows.append(dict(series=s, days=len(day), **day.mean().to_dict(), daily_energy=energy, times=day["system"].mean() / energy, change=100 * (day["system"].mean() / day["last week's shape"].mean() - 1), p=r["p"], ratio=float((x.mean(axis=1) * 24 / 1000 / C.Yact[s].reindex(x.index)).loc[T[0]:].median())))
     t = pd.DataFrame(rows)
     t.to_csv(core.RESULTS / "tables/s_hourly_regions.csv", index=False)
     print(t.round(3).to_string())
