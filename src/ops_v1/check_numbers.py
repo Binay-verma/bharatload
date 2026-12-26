@@ -94,9 +94,9 @@ def main():
         for h in (1, 2, 7, 14):
             for label, F in ((f"combination {l}", combination(target, l, h)) for l in ("L0", "L1", "L2", "L2star")):
                 s, p = errors(target, F, h)
-                same(f"{target} {label} h{h} MASE areas", np.nanmean(s[A34].to_numpy()), ma.loc[label, f"h{h}"], 6e-5)
-                same(f"{target} {label} h{h} MAPE areas", np.nanmean(p[A34].to_numpy()), pa.loc[label, f"h{h}"], 6e-5)
-                same(f"{target} {label} h{h} MAPE India", np.nanmean(p["India"].to_numpy()), mi.loc[label, f"h{h}"], 6e-5)
+                same(f"{target} {label} h{h} MASE areas", np.nanmean(s[A34].to_numpy()), ma.loc[label, f"h{h}"], 1e-6)
+                same(f"{target} {label} h{h} MAPE areas", np.nanmean(p[A34].to_numpy()), pa.loc[label, f"h{h}"], 1e-6)
+                same(f"{target} {label} h{h} MAPE India", np.nanmean(p["India"].to_numpy()), mi.loc[label, f"h{h}"], 1e-6)
     t = pd.read_csv(TAB / "primary_tests.csv").set_index("no")
     diff = lambda A, B, h: (errors("energy", A, h)[0][A34] - errors("energy", B, h)[0][A34]).mean(axis=1)
     raw = {}
@@ -162,7 +162,7 @@ def quarter_hours():
 
 
 def later():
-    """Numbers that were added after the main tests: quarter hours, rain with humidity and sunshine, all additions together, weekly energy."""
+    """Numbers that were added after the main tests: quarter hours, rain with humidity and sunshine, all additions together, transformer, longer history, weekly energy."""
     quarter_hours()
     y = actual("energy")
     big = [str(a) for a in np.load(DATA / "weather_l3.npz")["areas"]]
@@ -187,6 +187,19 @@ def later():
     for h in (2, 7):
         for tag, columns in (("23 large areas", big), ("India", ["India"])):
             same(f"all additions: change h{h} {tag}", change(everything(h), combination("energy", "L2", h), h, "2024-07-15", columns), t[tag, h], 1e-3)
+    if not PACKED:                                                                   # the transformer and the models with demand from 2013 are not among the small copies
+        t = pd.read_csv(TAB / "x_transformer.csv").set_index(["series", "system", "horizon"])
+        u = pd.read_csv(TAB / "x_long_history.csv")
+        u = u[(u.model == "combination") & (u["days"] == "all days")].set_index(["series", "horizon"]).change
+        for h in (2, 7):
+            main_, net = combination("energy", "L2", h), forecast("energy_attention_L2", h)
+            four = np.exp(.75 * np.log(main_) + .25 * np.log(net))
+            fm = geometric([forecast(f"energy_{m}_L2", h) for m in ("chronos2", "timesfm3", "chronos3s")])
+            old = geometric([forecast("energy_ridge-long_L2", h), forecast("energy_gbm-long_L2", h), fm])
+            for tag, columns in (("34 areas", A34), ("India", ["India"])):
+                same(f"transformer: MASE h{h} {tag}", np.nanmean(errors("energy", net, h)[0][columns].to_numpy()), t.MASE[tag, "transformer", h], 1e-6)
+                same(f"transformer as fourth member: change h{h} {tag}", change(four, main_, h, FIRST, columns), t.change[tag, "with the transformer", h], 1e-3)
+                same(f"demand from 2013: change h{h} {tag}", change(old, main_, h, FIRST, columns), u[{"34 areas": "areas"}.get(tag, tag), h], 1e-3)
     g = pd.read_csv(DATA / "source/gs_gridindia_forecast_error_daily.csv.gz", parse_dates=["date"]).drop_duplicates("date", keep="last").set_index("date").da_energy_err_pct
     e = errors("energy", everything(2), 2)[1]["India"].loc["2024-07-15":].dropna()
     e = e[e.index.isin(g.index)]
