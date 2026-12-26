@@ -59,3 +59,8 @@
   years of every festival improve the forecasts on festival days. Same settings; demand of 2013 to 2018 from the compilation of Hunt and Bloomfield, measured temperature from the Open-Meteo archive.
 - 26 December 2026, 06:47 to 07:06 IST. A script for a new forecast every day after the end of the study was written (`daily.py`). It uses the main system without any change of a setting. Its forecasts are not part of the
   back-test.
+- 26 December 2026, 09:34 IST, after the first full version of the paper. Added as exploratory during the audit of the paper: ridge with one weather place per area in place of up to three (`explore.py places`), and the
+  quarter hours with the daily energy of the system with all additions (`quarter.py extended`).
+- 26 December 2026, 09:43 IST. The test that no forecast reads the future (`test_no_future.py`) now also covers rain, humidity and sunshine (level L3) and the quarter hours. It passes; nothing in the models changed.
+- 26 December 2026, 09:40 IST. Longer history: Telangana was part of Andhra Pradesh before June 2014. Its demand of that time is filled from the later days as for any missing value, is never a target of the training and is not
+  added to the totals of the region and of India. (The first attempt left these days empty, and the second stage of ridge stopped with an error before any result was made.)

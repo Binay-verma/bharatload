@@ -7,6 +7,7 @@ python quarter.py develop     settings, on hourly data, target days July 2021 to
 python quarter.py fm MODEL [develop]   the three foundation models read the demand series itself (processor is enough)
 python quarter.py run         forecasts for all target days from 1 January 2025
 python quarter.py analyse     tables s_quarter_*.csv
+python quarter.py extended    the same with the daily energy of the system with all additions (exploratory)
 python quarter.py regions_fm MODEL    the same method on hourly demand of the five regions and India, target days January 2023 to April 2024 (exploratory)
 python quarter.py regions     table s_hourly_regions.csv
 """
@@ -332,6 +333,32 @@ def analyse():
     pd.DataFrame([c]).to_csv(core.RESULTS / "tables/s_quarter_ranges.csv", index=False)
     np.savez_compressed(OUT / "ranges_h2.npz", day=z["day"], low=(P["system"] * np.exp(lo)).to_numpy(np.float32), high=(P["system"] * np.exp(hi)).to_numpy(np.float32))
     print(c)
+
+
+def extended():
+    """The same shape with the daily energy of the system with all additions (exploratory): table s_quarter_extended."""
+    import analysis as A
+    import explore as X
+    import run_local as R
+    C = context.Context("energy")
+    P = X.systems()
+    j = C.names.index("India")
+    ratio = pd.Series(np.exp(P[X.STEPS[3]][:, j, LEAD - 1] - P[X.STEPS[0]][:, j, LEAD - 1]), index=C.idx[R.origins(C)] + pd.Timedelta(days=LEAD))
+    z = np.load(OUT / f"forecasts_h{LEAD}.npz")
+    T = pd.DatetimeIndex(z["day"])
+    Y = blocks("quarter").reindex(T)
+    f = pd.DataFrame(z["P"][list(z["names"]).index("system")].astype(float), index=T, columns=Y.columns).mul(ratio.reindex(T), axis=0)
+    e = (100 * (f / Y - 1).abs()).mean(axis=1).where(Y.notna().all(axis=1))
+    d = pd.read_csv(core.RESULTS / "tables/s_quarter_daily.csv", index_col=0, parse_dates=True)
+    d["extended"] = e.reindex(d.index)
+    rows = []
+    for tag, on in (("all days", d.system.notna()), ("days with a published error", d["operator, published"].notna())):
+        x = d[on & d.extended.notna()]
+        r = A.test_series((x.extended - x.system).to_numpy(float))
+        rows.append(dict(days=tag, n=len(x), system=x.system.mean(), extended=x.extended.mean(), operator=x["operator, published"].mean(), change=100 * (x.extended.mean() / x.system.mean() - 1), p=r["p"]))
+    t = pd.DataFrame(rows)
+    t.to_csv(core.RESULTS / "tables/s_quarter_extended.csv", index=False)
+    print(t.round(4).to_string())
 
 
 # ---------------------------------------------------------------- hourly demand of the regions (exploratory)

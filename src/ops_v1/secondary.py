@@ -540,7 +540,15 @@ def published():
     on = (F.date[:, 0] >= np.datetime64("2023-01-01")) & (F.date[:, 0] <= np.datetime64("2024-04-27"))
     rows.append(dict(project="sanwal-05", target="states, energy, median", horizon=1, period="1 Jan 2023 to 27 Apr 2024", input="measured weather of the target day", theirs=3.29,
                      ours=np.nanmedian(np.nanmean(pc["L2star"][on][:, AREAS, 0], 0)), level="L2*", days=int(on.sum())))
+    on = (F.date[:, 6] >= np.datetime64("2025-01-01")) & (F.date[:, 6] <= np.datetime64("2026-11-30"))
+    rows.append(dict(project="suryanshi265", target="India, energy", horizon=7, period="1 Jan 2025 to 30 Nov 2026", input="measured weather of the target day", theirs=3.17,
+                     ours=np.nanmean(pc["L2star"][on][:, 39, 6]), level="L2*", days=int(on.sum())))
     C, F = frame("peak")
+    # peak of the next day against the last known day, 7 June 2024 to 7 March 2025: Moukthika (2026) reports mean absolute errors of 235.19 MW (random forest) and 258.91 MW (last known day) for 36 states and regions
+    on = (F.date[:, 0] >= np.datetime64("2024-06-07")) & (F.date[:, 0] <= np.datetime64("2025-03-07"))
+    y = F.Y[on][:, AREAS, 0]
+    mae = {k: np.nanmean(np.abs(np.exp(p[on][:, AREAS, 0]) - y)) for k, p in (("last", K.load("peak", "yesterday", "L0")), ("L0", K.combination("peak", "L0")), ("L2", K.combination("peak", "L2")))}
+    write(pd.DataFrame([dict(days=int(on.sum()), last_known_day=mae["last"], L0=mae["L0"], L2=mae["L2"], change_L0=100 * (mae["L0"] / mae["last"] - 1), change_L2=100 * (mae["L2"] / mae["last"] - 1), theirs=100 * (235.19 / 258.91 - 1))]), "published_peak", False)
     e = F.pct(K.combination("peak", "L2"))[:, :, 1]
     on = (F.date[:, 1] >= np.datetime64("2024-01-20")) & (F.date[:, 1] <= np.datetime64("2026-12-21"))
     m = np.nanmean(e[on], 0)

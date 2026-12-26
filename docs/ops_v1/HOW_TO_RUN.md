@@ -14,7 +14,7 @@ The seven tests, the models and all settings are in `PROTOCOL.md` (not edited af
 | `python src/ops_v1/build_panel.py FILE` | reads the daily reports, compares three compilations, repairs and marks values. `FILE` is Robbie Andrew's compilation; it only decides between two values and is not part of this repository | `data/ops_v1/energy_*.csv`, `peak_*.csv`, `quality_log.csv` |
 | `python src/ops_v1/festivals.py` | dates of 26 festivals and the 53 yes-or-no variables | `festival_*.csv` |
 | `python src/ops_v1/weather_build.py` | measured temperature and corrected temperature forecasts | `weather_mean.npz` |
-| `python src/ops_v1/test_no_future.py` | replaces everything after a forecast day by random numbers and checks that the forecast of that day does not change | prints "ok" |
+| `python src/ops_v1/test_no_future.py` | replaces everything after a forecast day by random numbers and checks that the forecast of that day does not change; also for rain, humidity, sunshine and the quarter hours | prints "ok" |
 
 The results of these steps are already in the repository. Sources and licences: `data/ops_v1/source/SOURCES.json`.
 
@@ -38,11 +38,13 @@ the long runs (`gru`, `explore.py gbm` and `gbmfc`, `long_history.py gbm`) store
 | Command | What it writes |
 |---|---|
 | `python src/ops_v1/primary.py` | the seven tests and the accuracy tables |
-| `python src/ops_v1/secondary.py` | all other tables (`s_*.csv`) |
+| `python src/ops_v1/secondary.py` | all other tables (`s_*.csv`); one table alone: for example `secondary.py mcs`, `secondary.py published` |
 | `python src/ops_v1/explore.py weather`, `shifts`, `gbm`, `gbmfc`, `analyse` | the exploratory comparisons (`x_*.csv`) |
 | `python src/ops_v1/level3.py fetch`, `build`, `ridge`, `gbm`, `fm FOLDER`, `analyse` | rain, humidity and sunshine from 2024 |
 | `python src/ops_v1/explore.py gru`, `together` | all additions in one system (after `level3.py`) |
+| `python src/ops_v1/explore.py places` | ridge with one weather place per area and with up to three |
 | `python src/ops_v1/quarter.py fm MODEL` (three models), `run`, `analyse` | the 96 quarter hours of the next day for India; rules in `PROTOCOL_QUARTER_HOURS.md` |
+| `python src/ops_v1/quarter.py extended` | the quarter hours with the daily energy of the system with all additions |
 | `python src/ops_v1/quarter.py regions_fm MODEL`, `regions` | the same method on the hourly demand of the five regions, 2023 to April 2024 |
 | `python src/ops_v1/long_history.py fetch`, `build`, `check`, `ridge`, `gbm`, `fm`, `analyse` | the same models with demand from 2013 on (exploratory) |
 | `python src/ops_v1/check_numbers.py` | computes the main numbers a second time with separate code and compares |

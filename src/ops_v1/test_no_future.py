@@ -84,9 +84,62 @@ def lead_arithmetic():
         assert got == [max(h - k, 0) for k in range(4)], (h, got)
 
 
+def rain_humidity_sunshine():
+    """Level L3: measured rain, humidity and sunshine after day t must not change the corrected forecasts issued at t nor the inputs of the target days."""
+    import level3 as L
+    import wx
+    C = context.Context("energy")
+    O = wx.observed(C)
+    raw = pd.read_csv(L.RAW, parse_dates=["date"])
+    fc = L.forecasts(C)
+    for day in ("2024-08-20", "2026-07-05"):
+        t = C.long.get_loc(pd.Timestamp(day))
+        rng = np.random.default_rng(0)
+        bad = {v: x.copy() for v, x in O.items()}
+        for x in bad.values():
+            x.iloc[t + 1:] = rng.uniform(0, 5, x.iloc[t + 1:].shape)
+        for v in L.VARS:
+            normal = wb.seasonal_normal(O[v].loc[:C.idx[-1]].astype(float)).reindex(C.long)
+            n2 = wb.seasonal_normal(bad[v].loc[:C.idx[-1]].astype(float)).reindex(C.long)
+            assert np.allclose(normal.iloc[t + 1:t + 15], n2.iloc[t + 1:t + 15], equal_nan=True), ("seasonal normal", v, day)
+            for h in (1, 2, 7):
+                r = raw.pivot(index="date", columns="area", values=f"{v}_lead{h}").reindex(C.long)[list(O[v].columns)]
+                a, b = [wb.correct(r, o, normal, h).iloc[t + h].to_numpy() for o in (O[v], bad[v])]
+                assert np.isfinite(a).all() and np.allclose(a, b), ("correction", v, h, day)
+        old = wx.observed
+        for h in (1, 2, 7, 14):
+            a = wx.extra_features(C, "forecast", h, fc)
+            wx.observed = lambda C: bad
+            b = wx.extra_features(C, "forecast", h, fc)
+            wx.observed = old
+            for k in ("Rajasthan", "WR", "India"):
+                assert np.isfinite(a[k][t + h]).all() and np.allclose(a[k][t + h], b[k][t + h]), ("inputs", k, h, day)
+
+
+def quarter_hours():
+    """The day-ahead forecast in quarter hours: values after the last known day must not change what the foundation models read, the mean demand or the ranges."""
+    import quarter as Q
+    q = Q.blocks("quarter")
+    y = Q.filled(q)
+    for day in ("2025-03-12", "2026-05-21", "2026-11-02"):
+        T = pd.Timestamp(day); t = T - pd.Timedelta(days=Q.LEAD)
+        rng = np.random.default_rng(0)
+        bad = q.copy()
+        bad.loc[t + pd.Timedelta(days=1):] = bad.loc[t + pd.Timedelta(days=1):].to_numpy() * rng.uniform(.3, 3, bad.loc[t + pd.Timedelta(days=1):].shape)
+        assert np.allclose(y.loc[:t], Q.filled(bad).loc[:t], equal_nan=True), ("window of the foundation models", day)
+        old = Q.blocks
+        a = Q.level()[0].loc[T]
+        Q.blocks = lambda kind: bad if kind == "quarter" else old(kind)
+        b = Q.level()[0].loc[T]
+        Q.blocks = old
+        assert abs(a / b - 1) < 1e-12, ("mean demand", day, a, b)
+
+
 if __name__ == "__main__":
     lead_arithmetic(); print("lead times: ok")
     weather_correction(); print("weather correction: ok")
+    rain_humidity_sunshine(); print("rain, humidity, sunshine: ok", flush=True)
+    quarter_hours(); print("quarter hours: ok", flush=True)
     hs = [1, 2, 7, 14]
     for target in ("energy", "peak"):
         C = context.Context(target)

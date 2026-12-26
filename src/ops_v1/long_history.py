@@ -90,9 +90,10 @@ class LongContext(context.Context):
         y = pd.read_csv(FILE_Y, index_col=0, parse_dates=True)
         have = y.notna()
         y = y.fillna(y.shift(7)).fillna(y.shift(14)).ffill().bfill()                   # only as input of later days, never as a target
-        y.loc[:"2014-06-01", "Telangana"] = np.nan                                     # part of Andhra Pradesh before June 2014
-        have.loc[:"2014-06-01", "Telangana"] = False
-        tot = {**{g: y[m].sum(axis=1) for g, m in core.AREAS.items()}, "India": y[core.ALL34].sum(axis=1)}
+        have.loc[:"2014-06-01", "Telangana"] = False                                   # part of Andhra Pradesh before June 2014: filled above, never a target, not added to the totals
+        once = y.copy()
+        once.loc[:"2014-06-01", "Telangana"] = 0.0
+        tot = {**{g: once[m].sum(axis=1) for g, m in core.AREAS.items()}, "India": once[core.ALL34].sum(axis=1)}
         most = lambda m: have[[a for a in m if a != "Telangana"]].mean(axis=1) > .9
         y = y.assign(**tot)[self.names]
         have = have.assign(**{g: most(m) for g, m in core.AREAS.items()}, India=most(core.ALL34))[self.names]

@@ -6,6 +6,7 @@ python explore.py shifts         ridge and foundation models with these inputs (
 python explore.py gbm            LightGBM with the three weather inputs, quarters from July 2024
 python explore.py gbmfc          LightGBM trained on archived temperature forecasts where they exist (from June 2021)
 python explore.py gru            the recurrent network of the main runs, half-years from July 2024, with the mean of both weather models
+python explore.py places         ridge with one weather place per area in place of up to three: table x_places
 python explore.py together       all additions in one system, step by step (needs level3.py ridge, gbm, fm and explore.py gru): table x_together
 python explore.py analyse        tables x_weather_models, x_trained_on_forecasts, x_fourth_member, x_ranges_by_season
 """
@@ -293,13 +294,50 @@ def analyse():
     put(rows, "x_ranges_by_season")
 
 
+def places():
+    """Ridge with one weather place per area in place of up to three: how much do more places help? Everything else is unchanged."""
+    import analysis as A
+    import combine as K
+    import secondary as S
+    import weather_build as WB
+    pts = WB.read_archive(WB.SRC / "weather_archive.zip")[0]
+    n = pts.groupby("area").size()
+    WB.save(WB.SRC / "weather_archive.zip", core.DATA / "weather_oneplace.npz", extra_points=False)
+    C1 = context.Context("energy", weather_file="weather_oneplace.npz")
+    org = R.origins(C1)
+    if not (R.OUT / "energy_ridge-oneplace_L2star.npz").exists():
+        R.ridge(C1, "L2", org, tag="-oneplace")
+    C, F = S.frame("energy")
+    several = [C.names.index(a) for a in core.ALL34 if n[a] > 1]
+    rows = []
+    for l, tag in (("L2", "forecast"), ("L2star", "measured")):
+        a, b = K.load("energy", "ridge", l), K.load("energy", "ridge-oneplace", l)
+        for h in (1, 2, 7, 14):
+            for s, name in ((several, "areas with several places"), (S.AREAS, "34 areas"), (S.INDIA, "India")):
+                one, more = [np.nanmean(F.scaled(p)[:, s, h - 1]) for p in (b, a)]
+                c, lo, hi = A.rel_ci(F, a, b, h, series=s, draws=2000)
+                rows.append(dict(temperature=tag, horizon=h, series=name, areas=np.arange(40)[s].size, one_place=one, up_to_three=more, change=c, low=lo, high=hi))
+    put(rows, "x_places")
+
+
 STEPS = ("main system", "+ second weather model", "+ rain, humidity, sunshine", "+ recurrent network")
 
 
-def together():
-    """The additions one after the other. Every step keeps equal weights; nothing is tuned on the scored days."""
-    import analysis as A
+def systems():
+    """Main system and additions, log forecasts [origin, series, horizon]. Every step keeps equal weights; nothing is tuned on the scored days."""
     import combine as K
+    load = lambda m, l: K.load("energy", m, l)
+    sh = load("shift-both", "L2")
+    three = lambda l: (load("ridge", l) + load("gbm", l) + K.fm("energy", l)) / 3
+    P = {STEPS[0]: K.combination("energy", "L2"), STEPS[1]: (load("ridge", "L2") + sh + K.fm("energy", "L2") + sh + load("gbm-both", "L2")) / 3, STEPS[2]: three("L3both")}
+    P[STEPS[3]] = (3 * P[STEPS[2]] + load("gru-both", "L2")) / 4
+    P["measured weather"] = (3 * three("L3star") + load("gru", "L2star")) / 4
+    return P
+
+
+def together():
+    """The additions one after the other."""
+    import analysis as A
     import secondary as S
     from primary import operator_error
     C, F = S.frame("energy")
@@ -307,12 +345,7 @@ def together():
     f = {k: np.load(core.DATA / f"weather_{k}.npz")["fc"] for k in ("mean", "ecmwf")}
     big = [C.names.index(a) for a, on in zip(np.load(core.DATA / "weather_mean.npz")["areas"], (np.abs(f["mean"] - f["ecmwf"]) > 1e-6).any((0, 1))) if on]
     L = A.Frame(C, org, first="2024-07-15")
-    load = lambda m, l: K.load("energy", m, l)
-    sh = load("shift-both", "L2")
-    three = lambda l: (load("ridge", l) + load("gbm", l) + K.fm("energy", l)) / 3
-    P = {STEPS[0]: K.combination("energy", "L2"), STEPS[1]: (load("ridge", "L2") + sh + K.fm("energy", "L2") + sh + load("gbm-both", "L2")) / 3, STEPS[2]: three("L3both")}
-    P[STEPS[3]] = (3 * P[STEPS[2]] + load("gru-both", "L2")) / 4
-    P["measured weather"] = (3 * three("L3star") + load("gru", "L2star")) / 4
+    P = systems()
     month = pd.DatetimeIndex(L.date.ravel()).month.to_numpy().reshape(L.date.shape)
     rows = []
     for tag, on in (("all", np.ones(L.date.shape, bool)), ("June to September", (month >= 6) & (month <= 9))):
@@ -344,4 +377,4 @@ def together():
 
 
 if __name__ == "__main__":
-    {"weather": weather, "shifts": shifts, "gbm": gbm, "gbmfc": gbmfc, "gru": gru, "together": together, "analyse": analyse}[sys.argv[1]]()
+    {"weather": weather, "shifts": shifts, "gbm": gbm, "gbmfc": gbmfc, "gru": gru, "places": places, "together": together, "analyse": analyse}[sys.argv[1]]()
