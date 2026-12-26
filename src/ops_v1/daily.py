@@ -8,8 +8,9 @@ python daily.py score       all daily forecasts against the values published sin
 python daily.py             all three, one after the other
 
 GS_DIR may name a local copy of the folder Dataset of Grid-Sentinel; FM_MODELS a folder with the weights of the foundation models (otherwise they are
-loaded from Hugging Face). The files of the study in data/ops_v1 are only read. A day that was added once is not changed later. Settings, repair rules and models are those
-of the study; the only differences: ridge and the stage-1 effects are fitted on the day itself and not up to 27 days before it.
+loaded from Hugging Face). The files of the study in data/ops_v1 are only read. A day that was added once is not changed later. If the weather
+service does not answer, the reports and scores are kept and the forecast is left out; the next run makes it if no newer report has come. The column
+made tells when a forecast was made. Settings, repair rules and models are those of the study; the only differences: ridge and the stage-1 effects are fitted on the day itself and not up to 27 days before it.
 """
 import datetime as dt
 import os
@@ -83,6 +84,10 @@ def reports():
 
 
 # ---------------------------------------------------------------- weather
+class NoWeather(Exception):
+    """No answer from the weather service: no forecast is made then, but the reports and the scores are kept."""
+
+
 def points():
     import weather_build as WB
     return WB.read_archive(WB.SRC / "weather_archive.zip")
@@ -99,10 +104,12 @@ def ask(host, path, pts, **q):
                 j = r.json()
                 return j if isinstance(j, list) else [j]
             print("  ", r.status_code, r.text[:200], flush=True)
+            if r.status_code == 429 and "aily" in r.text:                                    # the free service counts requests per day: asking again today does not help
+                raise NoWeather("the weather service has reached its daily limit")
         except requests.exceptions.RequestException as x:
             print("  ", type(x).__name__, flush=True)
         time.sleep(15 * (k + 1))
-    raise SystemExit("the weather service did not answer")
+    raise NoWeather("the weather service did not answer")
 
 
 def daily_mean(j, name):
@@ -117,7 +124,10 @@ def weather():
     pts = points()[0]
     T = panel("energy").index[-1]
     obs, lead = read("weather_measured.csv", parse_dates=["date"]), read("weather_forecasts.csv", parse_dates=["date"])
-    a = max(END + pd.Timedelta(days=1), T - pd.Timedelta(days=9))
+    a = T - pd.Timedelta(days=9)
+    if obs is not None:
+        a = min(a, obs.date.max() + pd.Timedelta(days=1))                                    # days without an answer are loaded later
+    a = max(END + pd.Timedelta(days=1), a if obs is not None else END + pd.Timedelta(days=1))
     if T > END:
         O, G = [], []
         for i in range(0, len(pts), 14):
@@ -269,8 +279,15 @@ def score():
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
+    missing = None
     for step in sys.argv[1:] or ("update", "forecast", "score"):
-        if step == "update":
-            reports(); weather()
-        else:
-            {"forecast": forecast, "score": score}[step]()
+        try:
+            if step == "update":
+                reports(); weather()
+            elif step == "forecast" and missing:
+                print("no forecast:", missing)
+            else:
+                {"forecast": forecast, "score": score}[step]()
+        except NoWeather as x:
+            missing = x
+            print(f"::warning::{x}; no forecast in this run")                                # shown as a warning by GitHub

@@ -1,0 +1,53 @@
+# A new forecast every day on GitHub's own computers, and the score of all earlier ones.
+#
+# To switch it off: Actions > daily forecast > ... > Disable workflow. To start it by hand: Actions > daily forecast > Run workflow.
+#
+# Grid-Sentinel adds the report of the day before at about 12:00 or 19:00 Indian time, so there are two runs: 14:47 (09:17 UTC) and 20:17 (14:47 UTC).
+# The second one ends quickly if the first one has done the work.
+# It also runs when this file or daily.py is changed, as a test.
+# The licence of TimesFM-3.0 allows non-commercial use only.
+# The commits carry the name of the owner of the repository; their message says that they are automatic.
+name: daily forecast
+on:
+  schedule:
+    - cron: "17 9 * * *"
+    - cron: "47 14 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/daily_forecast.yml
+      - src/ops_v1/daily.py
+permissions:
+  contents: write
+concurrency: daily-forecast
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      PYTHONPATH: src/ops_v1
+      THREADS: "2"
+      OMP_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: docs/ops_v1/requirements-daily.txt
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: weights-1
+      - run: pip install --extra-index-url https://download.pytorch.org/whl/cpu -r docs/ops_v1/requirements-daily.txt
+      - run: python src/ops_v1/daily.py
+      - name: keep the result
+        run: |
+          git config user.name "Binay Verma"
+          git config user.email "binayvermabtech24@rvu.edu.in"
+          git add data/ops_v1_daily
+          if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
+          git commit -m "Automatic daily forecast and scores"
+          git pull --rebase origin main
+          git push origin HEAD:main
