@@ -10,7 +10,8 @@ uses only days that nobody could know. Its rules are fixed here. The script is `
 - Target days: 1 January to 30 June 2027 (181 days).
 - Forecast that counts for day d: horizon 2, made from the data up to day d - 2 and before 00:00 Indian time of day d. The column `made` gives the time; the time of
   the commit on GitHub is the evidence. A day without such a forecast is left out, and the number of these days is reported.
-- Models, settings and weights stay as they are. An error in a program that stops the daily run may be repaired. Every repair is logged in `PROTOCOL_CHANGES.md` with date and
+- Models, settings, the equal weights of the combination and the weights of the foundation models stay as they are. Ridge and LightGBM are fitted again on newer data by the
+  fixed rules in `daily.py`, as in the back-test. An error in a program that stops the daily run may be repaired. Every repair is logged in `PROTOCOL_CHANGES.md` with date and
   reason, and forecasts that were already made are never made again.
 
 ## Observed values

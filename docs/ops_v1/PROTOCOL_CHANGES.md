@@ -95,3 +95,5 @@
   26 December 2026; its first forecast was made at 23:30 IST from the report of 25 December.
 - 26 December 2026, 23:40 IST. Result for the quarter hours of Delhi on 955 days: 4.38 %, against 9.58 % for the same weekday of last week and 5.33 % for last week's shape with the same energy forecast. The check for
   display errors looks one hour ahead at the end of a day, but it removed no value at all, so no forecast depends on it.
+- 27 December 2026, 00:49 IST, before the first target day. `PROSPECTIVE_2027.md` now says that ridge and LightGBM are fitted again on newer data by the fixed rules, as they always were in `daily.py`. Before, the sentence
+  could be read as if all models were frozen. No rule and no program changed.
