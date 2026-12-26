@@ -49,7 +49,7 @@ the long runs (`gru`, `explore.py gbm` and `gbmfc`, `long_history.py gbm`) store
 | `python src/ops_v1/quarter.py fm MODEL` (three models), `run`, `analyse` | the 96 quarter hours of the next day for India; rules in `PROTOCOL_QUARTER_HOURS.md` |
 | `python src/ops_v1/quarter.py extended` | the quarter hours with the daily energy of the system with all additions |
 | `python src/ops_v1/quarter.py regions_fm MODEL`, `regions` | the same method on the hourly demand of the five regions, 2023 to April 2024 |
-| `python src/ops_v1/long_history.py fetch`, `build`, `check`, `ridge`, `gbm`, `fm`, `analyse` | the same models with demand from 2013 on (exploratory) |
+| `python src/ops_v1/long_history.py fetch`, `build`, `check`, `ridge`, `gbm`, `analyse` | the same models with demand from 2013 on (exploratory) |
 | `python src/ops_v1/check_numbers.py` | computes the main numbers a second time with separate code and compares. In a fresh copy of the repository it takes the small copies of the forecasts, so it runs at once (about one minute) without any model |
 | `python src/ops_v1/live.py write` | the forecast for the next 14 days |
 | `python src/ops_v1/live.py score ENERGY.csv PEAK.csv` | compares that forecast with values published later |

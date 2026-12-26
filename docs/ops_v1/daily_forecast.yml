@@ -6,6 +6,7 @@
 #
 # 08:30 UTC is 14:00 in India. Grid-Sentinel adds the report of the day before at about 12:00 Indian time.
 # The licence of TimesFM-3.0 allows non-commercial use only.
+# The commits carry the name of the owner of the repository; their message says that they are automatic.
 name: daily forecast
 on:
   schedule:
@@ -35,8 +36,8 @@ jobs:
       - run: python src/ops_v1/daily.py
       - name: keep the result
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "Binay Verma"
+          git config user.email "binayvermabtech24@rvu.edu.in"
           git add data/ops_v1_daily
           git diff --cached --quiet || git commit -m "Automatic daily forecast"
           git push
