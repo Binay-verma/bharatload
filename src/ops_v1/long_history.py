@@ -43,9 +43,16 @@ def fetch(start="2012-12-01", end="2019-03-31"):
         if (done.area == a).any():
             continue
         q = dict(latitude=p.lat, longitude=p.lon, start_date=start, end_date=end, daily="temperature_2m_mean", timezone="Asia/Kolkata")
-        r = requests.get("https://archive-api.open-meteo.com/v1/archive", params=q, timeout=120)
-        if r.status_code != 200:
-            print(a, r.status_code, r.text[:300], flush=True); break
+        for k in range(8):                                  # a request that takes too long still runs at the service: wait before the next one
+            try:
+                r = requests.get("https://archive-api.open-meteo.com/v1/archive", params=q, timeout=240)
+                if r.status_code == 200 or "concurrent" not in r.text:
+                    break
+            except requests.exceptions.RequestException as x:
+                r = None
+            print(a, "wait", "" if r is None else r.text[:80], flush=True); time.sleep(75)
+        if r is None or r.status_code != 200:
+            print(a, "not loaded; run again later", "" if r is None else r.text[:300], flush=True); break
         j = r.json()["daily"]
         parts.append(pd.DataFrame(dict(area=a, date=j["time"], mean=j["temperature_2m_mean"])))
         pd.concat(parts).to_csv(FILE_T, index=False)

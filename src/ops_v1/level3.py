@@ -281,5 +281,24 @@ def analyse():
     print(d.round(3).to_string())
 
 
+def rain():
+    """India, day-ahead: does the signed error still follow the change of rain when the models know the rain forecast? Same definitions as secondary.rain_errors."""
+    import combine as K
+    import secondary as S
+    C, F = S.frame("energy")
+    y, day = F.Y[:, 39, 1], S.dates(F, 2)
+    three = lambda l: (K.load("energy", "ridge", l) + K.load("energy", "gbm", l) + K.fm("energy", l)) / 3
+    d = pd.DataFrame({l: 100 * (np.exp(P[:, 39, 1]) / y - 1) for l, P in (("L2", K.combination("energy", "L2")), ("L3", three("L3")), ("L3star", three("L3star")))}, index=day)
+    g = pd.read_csv(core.DATA / "source/gs_weather_daily.csv.gz", parse_dates=["date"]).pivot(index="date", columns="state", values="precip_mm")
+    w = C.Yact.loc["2023":, g.columns].mean()
+    r = (g * (w / w.sum())).sum(axis=1, min_count=len(w))
+    d = d.assign(change=(r - r.rolling(7).mean().shift(2)).reindex(day))[F.test[:, 1]].dropna()
+    t = d.groupby(pd.qcut(d.change, 10, labels=range(1, 11)), observed=True).agg(days=("change", "size"), change=("change", "mean"), L2=("L2", "mean"), L3=("L3", "mean"), L3star=("L3star", "mean"))
+    t.rename_axis("tenth").to_csv(core.RESULTS / "tables/s_l3_rain.csv")
+    c = pd.DataFrame([dict(days=len(d), **{l: d[l].corr(d.change, method="spearman") for l in ("L2", "L3", "L3star")})])
+    c.to_csv(core.RESULTS / "tables/s_l3_rain_correlation.csv", index=False)
+    print(t.round(2).to_string()); print(c.round(3).to_string())
+
+
 if __name__ == "__main__":
     globals()[sys.argv[1]](*sys.argv[2:])
