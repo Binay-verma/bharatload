@@ -177,7 +177,7 @@ def choose():
     rows = []
     for i, (tag, k) in enumerate(SETTINGS.items()):
         t0 = time.time()
-        Q = R.gru(C, "L2", org, seeds=(0,), name=f"choose{i}", first="2021-07-01", **network(k))
+        Q = R.gru(C, "L2", org, seeds=(0,), name=f"choose{i}", start="2021-07-01", first="2021-07-01", **network(k))
         e = F.scaled(Q["forecast"][..., 4].astype(float))[:, :34]
         rows.append(dict(setting=tag, days=int(np.isfinite(e[:, 0, 0]).sum()), minutes=round((time.time() - t0) / 60, 1), **{f"h{h}": np.nanmean(e[:, :, h - 1]) for h in (1, 2, 3, 7, 14)}, mean=np.mean([np.nanmean(e[:, :, h]) for h in range(core.H)])))
         print(rows[-1], flush=True)
@@ -185,12 +185,17 @@ def choose():
     put(rows, "x_transformer_settings")
 
 
-def transformer():
-    """The chosen setting in the back-test: same half-years and two seeds as the recurrent network."""
+def transformer(half="all"):
+    """The chosen setting in the back-test: same half-years and two seeds as the recurrent network. With the word late only the half-years from July 2024 are
+    computed and kept in KEEP_PARTS, so that a second processor core can help."""
     d = pd.read_csv(core.RESULTS / "tables/x_transformer_settings.csv")
     best = d.sort_values("mean").setting.iloc[0]
     print("setting:", best, flush=True)
     C = context.Context("energy")
+    if half == "late":
+        R.OUT = Path(os.environ["KEEP_PARTS"]) / "late"
+        R.gru(C, "L2", R.origins(C), name="attention", start="2024-07-01", **network(SETTINGS[best]))
+        return
     R.gru(C, "L2", R.origins(C), name="attention", **network(SETTINGS[best]))
     transformer_table()
 
@@ -507,4 +512,4 @@ def target():
 
 
 if __name__ == "__main__":
-    {"target": target, "weather": weather, "shifts": shifts, "gbm": gbm, "gbmfc": gbmfc, "gru": gru, "choose": choose, "transformer": transformer, "transformer_table": transformer_table, "places": places, "preliminary": preliminary, "together": together, "analyse": analyse}[sys.argv[1]]()
+    {"target": target, "weather": weather, "shifts": shifts, "gbm": gbm, "gbmfc": gbmfc, "gru": gru, "choose": choose, "transformer": transformer, "transformer_table": transformer_table, "places": places, "preliminary": preliminary, "together": together, "analyse": analyse}[sys.argv[1]](*sys.argv[2:])

@@ -152,6 +152,7 @@ def gru(C, level, org, seeds=(0, 1), epochs=14, start=FIRST, others=None, name="
         return Q
     for m in modes:
         save(f"{C.target}_{name}_{level}{'star' if m == 'perfect' else ''}", C, org, Q[m][..., 4], Q=Q[m])
+    return Q
 
 
 def _ets_one(args):
