@@ -7,6 +7,8 @@ python quarter.py develop     settings, on hourly data, target days July 2021 to
 python quarter.py fm MODEL [develop]   the three foundation models read the demand series itself (processor is enough)
 python quarter.py run         forecasts for all target days from 1 January 2025
 python quarter.py analyse     tables s_quarter_*.csv
+python quarter.py regions_fm MODEL    the same method on hourly demand of the five regions and India, target days January 2023 to April 2024 (exploratory)
+python quarter.py regions     table s_hourly_regions.csv
 """
 import os
 import sys
@@ -21,10 +23,13 @@ import core
 
 SRC = core.DATA / "source"
 HOURLY, QUARTER = SRC / "gs_hourly_load.csv.gz", SRC / "gs_quarter_hours.csv.gz"
+REGIONAL = SRC / "gs_hourly_regions.csv.gz"
 OUT = core.RESULTS / "quarter"
 MODELS = {"chronos2": "chronos-2", "timesfm3": "timesfm-3.0-pytorch", "chronos3s": "chronos-3-small"}
 TEST = (pd.Timestamp("2025-01-01"), pd.Timestamp("2026-12-24"))
 DEV = (pd.Timestamp("2021-07-01"), pd.Timestamp("2022-12-31"))
+REGION = {"Northern": "NR", "Western": "WR", "Southern": "SR", "Eastern": "ER", "North-Eastern": "NER"}
+REG = (pd.Timestamp("2023-01-01"), pd.Timestamp("2024-04-30"))                # hourly data end in April 2024
 LEAD = 2                                                     # the last known day is two days before the target day
 SET = dict(half_life=730., ridge=1.0)                        # chosen by develop()
 
@@ -36,6 +41,8 @@ def data(folder="/home/claude/work/ext/gridsentinel/Dataset"):
     h.to_csv(HOURLY, index=False)
     q = pd.read_csv(f / "study2_scada.csv", usecols=["date", "time", "demand_met_mw"])
     q.to_csv(QUARTER, index=False)
+    r = pd.read_csv(f / "study1_hourly.csv", usecols=["datetime"] + [f"{k} Region Hourly Demand" for k in REGION]).rename(columns={"datetime": "time"} | {f"{k} Region Hourly Demand": v for k, v in REGION.items()})
+    r[["time", *REGION.values()]].to_csv(REGIONAL, index=False)
     print(len(h), "hours", h.time.iloc[0], h.time.iloc[-1], "|", len(q), "quarter hours", q.date.iloc[0], q.date.iloc[-1])
 
 
@@ -325,6 +332,66 @@ def analyse():
     pd.DataFrame([c]).to_csv(core.RESULTS / "tables/s_quarter_ranges.csv", index=False)
     np.savez_compressed(OUT / "ranges_h2.npz", day=z["day"], low=(P["system"] * np.exp(lo)).to_numpy(np.float32), high=(P["system"] * np.exp(hi)).to_numpy(np.float32))
     print(c)
+
+
+# ---------------------------------------------------------------- hourly demand of the regions (exploratory)
+def regional():
+    """Series -> day x 24 table in MW, five regions and India."""
+    d = pd.read_csv(REGIONAL, parse_dates=["time"]).merge(pd.read_csv(HOURLY, parse_dates=["time"]), on="time")
+    out = {}
+    for s in [*REGION.values(), "India"]:
+        x = d.assign(day=d.time.dt.normalize(), b=d.time.dt.hour).pivot(index="day", columns="b", values=s)
+        x = x.where(x > 0)
+        out[s] = x.interpolate(axis=1, limit_direction="both").where(x.isna().sum(axis=1) <= 1)
+    return out
+
+
+def regions_fm(model, context_steps=2048, batch=16):
+    """Like fm(), on hourly values: the last 2,048 hours up to the end of the day two days before the target day."""
+    import torch
+    import fm as Z
+    torch.set_num_threads(int(os.environ.get("THREADS", 1)))
+    Z.H = LEAD * 24
+    root = Path("/home/claude/work/models") / MODELS[model]
+    m = {"chronos2": lambda: Z.Chronos2(str(root)), "chronos3s": lambda: Z.Chronos3(str(root), "chronos3s"), "timesfm3": lambda: Z.TimesFM3(str(root), batch=batch)}[model]()
+    T = pd.date_range(*REG)
+    t0, out = time.time(), {}
+    for s, x in regional().items():
+        x = filled(x); y = np.log(x.to_numpy(float).ravel()); pos = {t: i for i, t in enumerate(x.index)}
+        H = [y[max(0, (pos[t] - LEAD + 1) * 24 - context_steps):(pos[t] - LEAD + 1) * 24] for t in T]
+        out[s] = np.concatenate([m(H[i:i + batch], batch=batch)[:, -24:, 4] for i in range(0, len(H), batch)]).astype(np.float32)
+        print(model, s, round(time.time() - t0), "s", flush=True)
+    OUT.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(OUT / f"hourly_regions_{model}.npz", day=T.values.astype("datetime64[D]"), **out)
+
+
+def regions():
+    import analysis as A
+    import combine as K
+    import run_local as R
+    C = context.Context("energy")
+    org = R.origins(C)
+    T = pd.date_range(*REG)
+    F = [np.load(OUT / f"hourly_regions_{m}.npz") for m in MODELS]
+    P = np.exp(K.combination("energy", "L2")[:, :, LEAD - 1])
+    norm = lambda p: p.sub(np.log(np.exp(p).mean(axis=1)), axis=0)
+    rows = []
+    for s, x in regional().items():
+        y, act = filled(x), x.reindex(T)
+        ok = act.notna().all(axis=1)
+        e = pd.Series(P[:, C.names.index(s)], index=C.idx[org] + pd.Timedelta(days=LEAD))
+        k = (x.mean(axis=1) * 24 / 1000 / C.Yact[s].reindex(x.index)).rolling(28, min_periods=10).median().shift(LEAD)
+        lev, true = (e * 1000 / 24 * k.reindex(e.index)).reindex(T), (C.Yact[s].reindex(T) * 1000 / 24 * k.reindex(T))
+        f = pd.DataFrame(sum(z[s].astype(float) for z in F) / len(F), index=T, columns=x.columns)
+        up = lambda p, l: np.exp(norm(p)).mul(l, axis=0)
+        Q = {"last week": y.shift(7).loc[T], "last week's shape": up(shape(y).shift(7).loc[T], lev), "foundation models, direct": np.exp(f), "system": up(f, lev), "system, energy known": up(f, true)}
+        day = pd.DataFrame({n: (100 * (q / act - 1).abs()).mean(axis=1).where(ok) for n, q in Q.items()}).dropna()
+        d = (day["system"] - day["last week's shape"]).to_numpy(float)
+        r = A.test_series(d)
+        rows.append(dict(series=s, days=len(day), **day.mean().to_dict(), change=100 * (day["system"].mean() / day["last week's shape"].mean() - 1), p=r["p"], ratio=float((x.mean(axis=1) * 24 / 1000 / C.Yact[s].reindex(x.index)).loc[T[0]:].median())))
+    t = pd.DataFrame(rows)
+    t.to_csv(core.RESULTS / "tables/s_hourly_regions.csv", index=False)
+    print(t.round(3).to_string())
 
 
 if __name__ == "__main__":

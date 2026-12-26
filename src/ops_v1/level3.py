@@ -36,7 +36,7 @@ def ask(q, tries=5):
     import requests
     for k in range(tries):
         try:
-            r = requests.get("https://previous-runs-api.open-meteo.com/v1/forecast", params=q, timeout=180)
+            r = requests.get("https://previous-runs-api.open-meteo.com/v1/forecast", params=q, timeout=300)
         except requests.exceptions.RequestException as e:
             print("  ", type(e).__name__, flush=True); time.sleep(20 * (k + 1)); continue
         if r.status_code == 200:
@@ -74,14 +74,14 @@ def one_place(p, q0, end, names, keep):
 
 
 def fetch(start="2024-01-01", end="2026-12-24"):
-    """Quarter by quarter, four places at a time (about 165 of the service's units per place)."""
+    """Quarter by quarter, two places at a time (about 165 of the service's units per place)."""
     import os
     from concurrent.futures import ThreadPoolExecutor
     from pathlib import Path
     names = [f"{v}_previous_day{k}" for v in HOURLY.values() for k in range(1, 8)]
     keep = Path(os.environ.get("KEEP_PARTS", core.DATA / "source"))
     q0 = list(pd.date_range(start, end, freq="QS"))
-    with ThreadPoolExecutor(4) as pool:
+    with ThreadPoolExecutor(2) as pool:
         out = list(pool.map(lambda p: one_place(p, q0, end, names, keep), [p for _, p in points().reset_index(drop=True).iterrows()]))
     if any(d is None for d in out):
         print("not complete:", sum(d is None for d in out), "places missing; run again"); sys.exit(1)

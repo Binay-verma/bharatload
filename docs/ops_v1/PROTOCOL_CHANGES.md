@@ -42,3 +42,11 @@
   foundation models, TimesFM-3.0 and the recurrent network contribute; (2) ranges in which every error is divided by the mean size of the recent errors (`scaled_deciles`). Half-lives of 15, 30 and 60 days were
   tried and gave similar results (coverage of all days 79.5, 79.2 and 79.1 % two days ahead and 78.1, 78.1 and 77.9 % 14 days ahead); the table shows 30 days. The ranges of the main system stay as they are.
 - The computer was switched off from about 03:15 to 04:21 IST on 26 December; two runs were started again from the beginning with the same seeds.
+- 26 December 2026, 04:28 to 05:20 IST. Added as descriptive, after the main results had been seen: a benchmark regression without recent demand (`run_local.py vanilla`) and other error measures (`secondary.py
+  measures`: MAE, RMSE, mean signed error). None of the primary tests changed; `primary.py` was run again and gives the same seven results.
+- 26 December 2026, 05:56 IST. Extension to the 96 quarter hours of the next day for India, with its own rules and three comparisons, written before any quarter-hour forecast for a day after 2022 was made:
+  `PROTOCOL_QUARTER_HOURS.md`.
+- 26 December 2026, 06:03 IST. The forecasts of rain, humidity and sunshine for level L3 were loaded from the Open-Meteo service in quarterly pieces, two requests at a time, because the service refused larger requests.
+  Nothing changed in the analysis.
+- 26 December 2026, 06:21 IST. Added as exploratory, before any hourly forecast for a region was made: the method of the quarter-hour extension, unchanged, on the hourly demand of the five regions and of India for target
+  days from January 2023 to April 2024, where the hourly data end (`quarter.py regions_fm`, `quarter.py regions`).

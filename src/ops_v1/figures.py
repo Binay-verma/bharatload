@@ -343,7 +343,7 @@ def fig9_operator():
     return fig
 
 
-def fig10_live():
+def fig11_live():
     f = sorted((core.DATA / "live").glob("live_forecast_*.csv"))[-1]
     d = pd.read_csv(f, parse_dates=["origin", "target_date"]); E = pd.read_csv(core.DATA / "energy_GWh.csv", index_col=0, parse_dates=True); P = pd.read_csv(core.DATA / "peak_MW.csv", index_col=0, parse_dates=True)
     fig, axs = plt.subplots(2, 3, figsize=(7.0, 4.0), layout="constrained"); t0 = d.origin.iloc[0]
@@ -360,7 +360,42 @@ def fig10_live():
     return fig
 
 
-ALL = ["fig1_timing", "fig2_system", "fig3_effects", "fig4_accuracy", "fig5_weather", "fig6_festivals", "fig7_foundation", "fig8_ranges", "fig9_operator", "fig10_live"]
+def fig10_quarter():
+    """The day in quarter hours: the week of the highest demand, the error by time of day, and the comparison with the operator."""
+    import quarter as Q
+    q = Q.blocks("quarter")
+    z, r = np.load(Q.OUT / "forecasts_h2.npz"), np.load(Q.OUT / "ranges_h2.npz")
+    T = pd.DatetimeIndex(z["day"]); names = list(z["names"])
+    f = pd.DataFrame(z["P"][names.index("system")], index=T)
+    top = q.reindex(T).max(axis=1).idxmax()
+    w = pd.date_range(top - pd.Timedelta(days=top.dayofweek), periods=7)                        # Monday to Sunday of the week with the highest demand
+    x = pd.date_range(w[0], periods=7 * 96, freq="15min")
+    fig = plt.figure(figsize=(7.0, 4.9), layout="constrained")
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.05, 1], width_ratios=[1.35, 1])
+    ax, bx, cx = fig.add_subplot(gs[0, :]), fig.add_subplot(gs[1, 0]), fig.add_subplot(gs[1, 1])
+    lo, hi = [pd.DataFrame(r[k], index=T).loc[w].to_numpy().ravel() / 1000 for k in ("low", "high")]
+    ax.fill_between(x, lo, hi, color="#9CC3E0", alpha=.8, lw=0, label="80 % range"); ax.plot(x, f.loc[w].to_numpy().ravel() / 1000, color=BLUE, lw=1.2, label="day-ahead forecast")
+    ax.plot(x, q.loc[w].to_numpy().ravel() / 1000, color=INK, lw=.9, label="demand met")
+    import matplotlib.dates as md
+    ax.xaxis.set_major_locator(md.DayLocator()); ax.xaxis.set_major_formatter(md.DateFormatter("%a %d %b")); ax.set_xlim(x[0], x[-1])
+    ax.set_ylabel("Demand of India (GW)"); ax.set_title(f"Week with the highest demand, {w[0].day} to {w[-1].day} {w[-1]:%B %Y}"); ax.grid(axis="y", color=LIGHT, lw=.5); ax.set_axisbelow(True)
+    ax.legend(loc="lower right", bbox_to_anchor=(1, .985), ncols=3, fontsize=7.5, borderaxespad=0); letter(ax, "a", -.055)
+    b = pd.read_csv(TAB / "s_quarter_by_block.csv", index_col=0)
+    h = b.index.to_numpy() / 4
+    for k, c, ls, lw, n in (("last week", "#9AA1A9", ":", 1.3, "same weekday of last week"), ("last week's shape", GREEN, "--", 1.2, "last week's shape, our energy"), ("system", INK, "-", 1.8, "system"), ("system, energy known", PURPLE, "-.", 1.2, "system, energy known")):
+        bx.plot(h, b[k], color=c, ls=ls, lw=lw, label=n)
+    bx.set_xlim(0, 24); bx.set_xticks(range(0, 25, 4)); bx.set_ylim(0, None); bx.set_xlabel("Hour of the day"); bx.set_ylabel("Mean absolute error (%)"); bx.set_title("Error by time of day"); bx.grid(axis="y", color=LIGHT, lw=.5); bx.set_axisbelow(True)
+    bx.legend(loc="upper center", bbox_to_anchor=(.5, -.24), ncols=2, fontsize=7.5); letter(bx, "b", -.12)
+    d = pd.read_csv(TAB / "s_quarter_daily.csv", index_col=0, parse_dates=True)
+    d = d[["operator, published", "system"]].dropna()
+    for k, c, lw, n in (("operator, published", ORANGE, 1.2, "Grid-India, as published"), ("system", INK, 1.8, "system")):
+        v = np.sort(d[k].to_numpy()); cx.plot(v, 100 * np.arange(1, len(v) + 1) / len(v), color=c, lw=lw, label=n)
+    cx.set_xlim(0, 11); cx.set_xticks(range(0, 11, 2)); cx.set_ylim(0, 100); cx.set_xlabel("Mean error of a day over 96 values (%)"); cx.set_ylabel("Share of days (%)"); cx.set_title(f"{len(d)} days in 2026"); cx.grid(color=LIGHT, lw=.5); cx.set_axisbelow(True)
+    cx.legend(loc="lower right", fontsize=7.5); letter(cx, "c", -.2)
+    return fig
+
+
+ALL = ["fig1_timing", "fig2_system", "fig3_effects", "fig4_accuracy", "fig5_weather", "fig6_festivals", "fig7_foundation", "fig8_ranges", "fig9_operator", "fig10_quarter", "fig11_live"]
 
 
 if __name__ == "__main__":                 # python figures.py [NAME ...]   draws and saves the figures as PNG and PDF
