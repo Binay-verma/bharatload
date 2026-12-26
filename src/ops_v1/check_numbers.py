@@ -107,7 +107,84 @@ def main():
     for i, k in enumerate(o):
         run = max(run, min(1, (7 - i) * raw[k][2]))
         same(f"{k} p after Holm", run, t.loc[k, "p_holm"], 1e-6 + 1e-3 * run)
+    later()
     print("all numbers agree")
+
+
+def quarter_hours():
+    """The day-ahead forecast in quarter hours, put together again from its parts and scored on the raw file."""
+    q = pd.read_csv(DATA / "source/gs_quarter_hours.csv.gz")
+    q["block"] = q.time.str[:2].astype(int) * 4 + q.time.str[3:5].astype(int) // 15
+    q = q[q.demand_met_mw > 0].drop_duplicates(["date", "block"]).pivot(index="date", columns="block", values="demand_met_mw").reindex(columns=range(96))
+    q.index = pd.DatetimeIndex(q.index)
+    q = q.reindex(pd.date_range(q.index[0], q.index[-1]))
+    full = q.isna().sum(axis=1) <= 6
+    q = q.interpolate(axis=1, limit_direction="both")[full].reindex(q.index)
+    energy = pd.read_csv(DATA / "energy_GWh.csv", index_col=0, parse_dates=True)["India"].where(pd.read_csv(DATA / "energy_scored.csv", index_col=0, parse_dates=True)["India"].astype(bool))
+    ratio = (q.mean(axis=1) * .024 / energy.reindex(q.index)).rolling(28, min_periods=10).median()
+    f = combination("energy", "L2", 2)["India"]
+    L = []
+    for m in ("chronos2", "timesfm3", "chronos3s"):
+        z = np.load(ROOT / f"results/ops_v1/quarter/fm_{m}_test.npz")
+        L.append(pd.DataFrame(z["P"].astype(float), index=pd.DatetimeIndex(z["day"])))
+    shape = np.exp(sum(L) / 3)
+    e = {}
+    for day in shape.index:
+        if day in q.index and np.isfinite(q.loc[day]).all():
+            known = ratio.get(day - pd.Timedelta(days=2), np.nan)
+            x = shape.loc[day].to_numpy()
+            e[day] = 100 * np.mean(np.abs(f.loc[day] * 1000 / 24 * known * x / x.mean() / q.loc[day].to_numpy() - 1))
+    e = pd.Series(e).dropna()
+    t = pd.read_csv(TAB / "s_quarter_tests.csv").set_index("no")
+    g = pd.read_csv(DATA / "source/gs_gridindia_forecast_error_daily.csv.gz", parse_dates=["date"]).drop_duplicates("date", keep="last")
+    g = g[g.measure != "peak"].set_index("date").da_demand_err_pct
+    both = e.index.intersection(g.index)
+    same("quarter hours, days", len(e), t.loc["Q1", "days"], 0)
+    same("quarter hours, mean error", e.mean(), t.loc["Q1", "mean_first"], 2e-4)
+    same("quarter hours, days with a published error", len(both), t.loc["Q3", "days"], 0)
+    same("quarter hours, mean error on these days", e[both].mean(), t.loc["Q3", "mean_first"], 2e-4)
+    same("quarter hours, operator on these days", g[both].mean(), t.loc["Q3", "mean_second"], 1e-6)
+
+
+def later():
+    """Numbers that were added after the main tests: quarter hours, rain with humidity and sunshine, all additions together, weekly energy."""
+    quarter_hours()
+    y = actual("energy")
+    big = [str(a) for a in np.load(DATA / "weather_l3.npz")["areas"]]
+
+    def change(A, B, h, first, columns):
+        a, b = (errors("energy", X, h)[0][columns].loc[first:] for X in (A, B))
+        a, b = a.where(b.notna()), b.where(a.notna())
+        return 100 * (np.nansum(a.to_numpy()) / np.nansum(b.to_numpy()) - 1)
+    t = pd.read_csv(TAB / "s_l3.csv")
+    t = t[(t.model == "combination") & (t.period == "all")].set_index(["series", "horizon"]).change
+    for h in (2, 7):
+        for tag, columns in (("areas", big), ("India", ["India"])):
+            same(f"rain, humidity, sunshine: change h{h} {tag}", change(combination("energy", "L3", h), combination("energy", "L2", h), h, "2024-03-01", columns), t[tag, h], 1e-3)
+    t = pd.read_csv(TAB / "x_together.csv")
+    t = t[(t.period == "all") & t.system.str.contains("network")].set_index(["series", "horizon"]).change
+
+    def everything(h):
+        four = combination("energy", "L3both", h), forecast("energy_gru-both_L2", h)
+        return np.exp(.75 * np.log(four[0]) + .25 * np.log(four[1]))
+    for h in (2, 7):
+        for tag, columns in (("23 large areas", big), ("India", ["India"])):
+            same(f"all additions: change h{h} {tag}", change(everything(h), combination("energy", "L2", h), h, "2024-07-15", columns), t[tag, h], 1e-3)
+    g = pd.read_csv(DATA / "source/gs_gridindia_forecast_error_daily.csv.gz", parse_dates=["date"]).drop_duplicates("date", keep="last").set_index("date").da_energy_err_pct
+    e = errors("energy", everything(2), 2)[1]["India"].loc["2024-07-15":].dropna()
+    e = e[e.index.isin(g.index)]
+    t = pd.read_csv(TAB / "x_together_operator.csv").set_index("system")
+    k = [i for i in t.index if "network" in i][0]
+    same("all additions: days with a published error", len(e), t.loc[k, "days"], 0)
+    same("all additions: error for India on these days", e.mean(), t.loc[k, "mean"], 1e-4)
+    same("operator on the same days", g[e.index].mean(), t.loc["operator, published", "mean"], 1e-6)
+    parts = [combination("energy", "L2", h) for h in range(8, 15)]
+    monday = [d for d in pd.date_range(FIRST, LAST, freq="W-MON") if d + pd.Timedelta(days=6) <= LAST]
+    w = pd.DataFrame({d: 100 * (sum(parts[i].loc[d + pd.Timedelta(days=i)] for i in range(7)) / sum(y.loc[d + pd.Timedelta(days=i)] for i in range(7)) - 1).abs() for d in monday}).T
+    t = pd.read_csv(TAB / "s_weekly.csv")
+    t = t[t.system == "combination L2"].set_index("series").MAPE
+    same("energy of a week, areas", w[A34].mean().mean(), t["34 areas"], 1e-4)
+    same("energy of a week, India", w["India"].mean(), t["India"], 1e-4)
 
 
 if __name__ == "__main__":
