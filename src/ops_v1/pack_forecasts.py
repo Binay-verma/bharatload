@@ -6,7 +6,8 @@ How to read one:
     z = np.load("energy_combination_L2.npz")
     forecast = np.exp(z["ref"][:, :, None] + z["step"] * 1e-4)     # [origin, series, horizon] in GWh (energy) or MW (peak)
 z["origin"] holds the last known day of each forecast, z["series"] the names; horizon 1 is the day after the origin.
-Values are rounded to steps of 0.01 %. A step of -32768 means "no value" (level L2star needs the measured temperature of the target day).
+Values are rounded to steps of 0.01 %. A step of -32768 means "no value" (level L2star needs the measured temperature of the target day;
+energy_additions_L3, the system with all additions, starts in 2024). check_numbers.py computes the main numbers of the paper from these files.
 """
 import numpy as np
 
@@ -24,10 +25,16 @@ def main():
             ident = dict(origin=z["origin"], series=z["series"])
         jobs = {f"combination_{l}": (lambda l=l: K.combination(target, l)) for l in ("L0", "L1", "L2", "L2star")}
         jobs |= {f"{m}_L2": (lambda m=m: K.load(target, m, "L2")) for m in ("ridge", "gbm") + K.SMALL}
+        if target == "energy":
+            from explore import STEPS, systems
+            jobs["additions_L3"] = lambda: systems()[STEPS[3]]
         for name, f in jobs.items():
             P = f()
             ok = np.isfinite(P)
-            assert ok[:, :, 0][:-1].all() and (ok.all() or name.endswith("star")), (target, name)       # L2*: no measured temperature after the last day
+            if name.startswith("additions"):
+                assert (ok.all((1, 2)) | ~ok.any((1, 2))).all() and ok[-600:].all(), name                # complete from the first origin on that has any value
+            else:
+                assert ok[:, :, 0][:-1].all() and (ok.all() or name.endswith("star")), (target, name)   # L2*: no measured temperature after the last day
             ref = np.where(ok, P, 0).sum(-1) / np.maximum(ok.sum(-1), 1)
             ref = ref.astype(np.float32)
             step = np.where(ok, np.round((P - ref[:, :, None].astype(float)) / 1e-4), -32768)

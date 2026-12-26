@@ -38,16 +38,19 @@ the long runs (`gru`, `explore.py gbm` and `gbmfc`, `long_history.py gbm`) store
 | Command | What it writes |
 |---|---|
 | `python src/ops_v1/primary.py` | the seven tests and the accuracy tables |
-| `python src/ops_v1/secondary.py` | all other tables (`s_*.csv`); one table alone: for example `secondary.py mcs`, `secondary.py published` |
+| `python src/ops_v1/secondary.py` | all other tables (`s_*.csv`); one table alone: for example `secondary.py mcs`, `published`, `weekly` (energy of a week), `reserve`, `official_states` (errors reported by seven state centres), `two_percent` |
 | `python src/ops_v1/explore.py weather`, `shifts`, `gbm`, `gbmfc`, `analyse` | the exploratory comparisons (`x_*.csv`) |
 | `python src/ops_v1/level3.py fetch`, `build`, `ridge`, `gbm`, `fm FOLDER`, `analyse` | rain, humidity and sunshine from 2024 |
 | `python src/ops_v1/explore.py gru`, `together` | all additions in one system (after `level3.py`) |
 | `python src/ops_v1/explore.py places` | ridge with one weather place per area and with up to three |
+| `python src/ops_v1/explore.py preliminary` | ridge with one-day-ahead forecasts in place of the last five measured temperatures |
+| `python src/ops_v1/explore.py choose`, `transformer` | a transformer trained on the Indian data: choice of the setting on 2021 to 2022, then the back-test |
+| `python src/ops_v1/explore.py target` | share of days with an error below 2 % for the main system and with all additions |
 | `python src/ops_v1/quarter.py fm MODEL` (three models), `run`, `analyse` | the 96 quarter hours of the next day for India; rules in `PROTOCOL_QUARTER_HOURS.md` |
 | `python src/ops_v1/quarter.py extended` | the quarter hours with the daily energy of the system with all additions |
 | `python src/ops_v1/quarter.py regions_fm MODEL`, `regions` | the same method on the hourly demand of the five regions, 2023 to April 2024 |
 | `python src/ops_v1/long_history.py fetch`, `build`, `check`, `ridge`, `gbm`, `fm`, `analyse` | the same models with demand from 2013 on (exploratory) |
-| `python src/ops_v1/check_numbers.py` | computes the main numbers a second time with separate code and compares |
+| `python src/ops_v1/check_numbers.py` | computes the main numbers a second time with separate code and compares. In a fresh copy of the repository it takes the small copies of the forecasts, so it runs at once (about one minute) without any model |
 | `python src/ops_v1/live.py write` | the forecast for the next 14 days |
 | `python src/ops_v1/live.py score ENERGY.csv PEAK.csv` | compares that forecast with values published later |
 | `python src/ops_v1/daily.py` | loads the newest report and weather, makes a new 14-day forecast and scores all earlier ones; files in `data/ops_v1_daily`. Packages: `requirements-daily.txt`. `daily_forecast.yml` runs it every day on GitHub when it is switched on (the file says how) |

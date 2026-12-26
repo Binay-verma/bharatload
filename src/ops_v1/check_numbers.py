@@ -2,7 +2,11 @@
 only the published CSV files and the forecast files are read, and everything is done day by day in pandas.
 
 python check_numbers.py      compares with results/ops_v1/tables and stops at the first difference
+
+It reads the forecasts in results/ops_v1/pred. A copy of the repository does not have this folder (about 2 GB, it is made by the runs). The small copies in
+results/ops_v1/forecasts are used then; they are rounded to 0.01 %, so differences of up to 0.3 % of a number are allowed.
 """
+import os
 from pathlib import Path
 
 import numpy as np
@@ -15,13 +19,20 @@ A34 = ["Punjab", "Haryana", "Rajasthan", "Delhi", "UP", "Uttarakhand", "HP", "J&
        "Andhra Pradesh", "Telangana", "Karnataka", "Kerala", "Tamil Nadu", "Puducherry", "Bihar", "DVC", "Jharkhand", "Odisha", "West Bengal", "Sikkim",
        "Arunachal Pradesh", "Assam", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Tripura"]
 FIRST, LAST = pd.Timestamp("2023-01-01"), pd.Timestamp("2026-12-24")
+SMALL = ROOT / "results/ops_v1/forecasts"
+PACKED = "PACKED" in os.environ or not (PRED / "energy_ridge_L2.npz").exists()
 
 
 def forecast(name, h):
     """Forecasts of one file for horizon h as a table target day x series, in GWh or MW."""
-    z = np.load(PRED / f"{name}.npz")
+    z = np.load((SMALL if PACKED else PRED) / f"{name}.npz")
     days = pd.DatetimeIndex(z["origin"].astype("datetime64[D]")) + pd.Timedelta(days=h)
-    return pd.DataFrame(np.exp(z["P"][:, :, h - 1].astype(float)), index=days, columns=[str(s) for s in z["series"]])
+    if PACKED:
+        k = z["step"][:, :, h - 1]
+        P = np.where(k == -32768, np.nan, z["ref"].astype(float) + k * 1e-4)
+    else:
+        P = z["P"][:, :, h - 1].astype(float)
+    return pd.DataFrame(np.exp(P), index=days, columns=[str(s) for s in z["series"]])
 
 
 def geometric(parts):
@@ -29,6 +40,8 @@ def geometric(parts):
 
 
 def combination(target, level, h):
+    if PACKED:
+        return forecast(f"{target}_combination_{level}", h)
     fm = geometric([forecast(f"{target}_{m}_{level}", h) for m in ("chronos2", "timesfm3", "chronos3s")])
     return geometric([forecast(f"{target}_ridge_{level}", h), forecast(f"{target}_gbm_{level}", h), fm])
 
@@ -67,6 +80,8 @@ def hac(x, lags=28):
 
 
 def same(name, a, b, tol):
+    if PACKED and tol > 0:
+        tol = max(tol, 3e-3 * abs(b))
     ok = abs(a - b) <= tol
     print(f"{'ok ' if ok else 'DIFFERENT'} {name}: {a:.5g} against {b:.5g}")
     assert ok, name
@@ -108,7 +123,7 @@ def main():
         run = max(run, min(1, (7 - i) * raw[k][2]))
         same(f"{k} p after Holm", run, t.loc[k, "p_holm"], 1e-6 + 1e-3 * run)
     later()
-    print("all numbers agree")
+    print("all numbers agree" + (" (small copies of the forecasts, rounded to 0.01 %)" if PACKED else ""))
 
 
 def quarter_hours():
@@ -158,13 +173,15 @@ def later():
         return 100 * (np.nansum(a.to_numpy()) / np.nansum(b.to_numpy()) - 1)
     t = pd.read_csv(TAB / "s_l3.csv")
     t = t[(t.model == "combination") & (t.period == "all")].set_index(["series", "horizon"]).change
-    for h in (2, 7):
+    for h in () if PACKED else (2, 7):                                               # level L3 alone is not among the small copies
         for tag, columns in (("areas", big), ("India", ["India"])):
             same(f"rain, humidity, sunshine: change h{h} {tag}", change(combination("energy", "L3", h), combination("energy", "L2", h), h, "2024-03-01", columns), t[tag, h], 1e-3)
     t = pd.read_csv(TAB / "x_together.csv")
     t = t[(t.period == "all") & t.system.str.contains("network")].set_index(["series", "horizon"]).change
 
     def everything(h):
+        if PACKED:
+            return forecast("energy_additions_L3", h)
         four = combination("energy", "L3both", h), forecast("energy_gru-both_L2", h)
         return np.exp(.75 * np.log(four[0]) + .25 * np.log(four[1]))
     for h in (2, 7):
