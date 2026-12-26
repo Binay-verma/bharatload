@@ -64,3 +64,10 @@
 - 26 December 2026, 09:43 IST. The test that no forecast reads the future (`test_no_future.py`) now also covers rain, humidity and sunshine (level L3) and the quarter hours. It passes; nothing in the models changed.
 - 26 December 2026, 09:40 IST. Longer history: Telangana was part of Andhra Pradesh before June 2014. Its demand of that time is filled from the later days as for any missing value, is never a target of the training and is not
   added to the totals of the region and of India. (The first attempt left these days empty, and the second stage of ridge stopped with an error before any result was made.)
+- 26 December 2026, 09:48 IST, before any result of a transformer was known. Added as exploratory during the audit: a transformer trained from scratch on the Indian data with the same inputs, loss and training days as the
+  recurrent network (`attention.py`, `explore.py choose` and `transformer`), because a study for Germany found such a model better than Chronos-2. Its setting is chosen among four on origins from July 2021 to
+  December 2022 (one seed, lowest mean scaled error over the areas and the 14 horizons); the back-test then uses two seeds like the recurrent network. It is compared with the recurrent network, alone and as fourth
+  member of the combination.
+- 26 December 2026, 09:51 IST. Added as descriptive during the audit: the energy of a whole week forecast on the first working day of the week before, which is the deadline of the grid code for weekly
+  estimates (`secondary.py weekly`), and the capacity that would have covered the under-forecast of the daily peak on 95 and 99 % of the days (`secondary.py reserve`). The figures for India's peak (95 %) had been seen before
+  this line was written. Both use forecasts that were already made.

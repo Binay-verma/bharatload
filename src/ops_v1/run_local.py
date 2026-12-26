@@ -104,8 +104,9 @@ def gbm(C, level, org, keep=0.35, rounds=500):
     s.to_csv(OUT / f"{C.target}_gbm_{level}_gain.csv")
 
 
-def gru(C, level, org, seeds=(0, 1), epochs=14, start=FIRST, others=None):
-    """others: name -> context with another temperature forecast (level L2); only these forecasts are saved then, the networks are the same."""
+def gru(C, level, org, seeds=(0, 1), epochs=14, start=FIRST, others=None, name="gru", first=FIRST, **kw):
+    """others: name -> context with another temperature forecast (level L2); only these forecasts are saved then, the networks are the same.
+    name, kw: another network with the same inputs (explore.py transformer); first: beginning of the first half-year."""
     others = others or {}
     import gru as R
     import torch
@@ -120,7 +121,7 @@ def gru(C, level, org, seeds=(0, 1), epochs=14, start=FIRST, others=None):
     ok = np.array([t for t in range(R.CTX + 6, C.n - core.H) if free[t]])
     modes = (["forecast", "perfect"] if level == "L2" else [None]) + list(others)
     Q = {m: np.full((len(org), len(C.names), core.H, 9), np.nan, np.float32) for m in modes}
-    h1 = pd.date_range(FIRST, "2032-01-01", freq="6MS")
+    h1 = pd.date_range(first, "2032-01-01", freq="6MS")
     std = lambda c, mode: {h: ((np.stack([c.temps(mode, h)[s][:, 0] for s in C.names], 1) - D.mu) / D.sd).astype(np.float32) for h in HS}
     tf = {m: std(others.get(m, C), "forecast" if m in others else m) for m in modes} if level == "L2" else {None: None}
     for a, b in zip(h1, h1[1:]):
@@ -131,26 +132,26 @@ def gru(C, level, org, seeds=(0, 1), epochs=14, start=FIRST, others=None):
         u = C.idx.get_indexer([a])[0] - 1
         sel = (org > u) & (C.idx[org] < b)
         t0 = time.time()
-        part = Path(os.environ["KEEP_PARTS"]) / f"{C.target}_gru{''.join('-' + k for k in others)}_{level}_{a.date()}.npz" if "KEEP_PARTS" in os.environ else None
+        part = Path(os.environ["KEEP_PARTS"]) / f"{C.target}_{name}{''.join('-' + k for k in others)}_{level}_{a.date()}.npz" if "KEEP_PARTS" in os.environ else None
         if part and part.exists():                          # half-year finished before an interruption; every half-year starts from its own seed
             z = np.load(part)
             for m in modes:
                 Q[m][sel] = z[str(m)]
             continue
         for s in seeds:
-            net = R.train(D, ok[ok + core.H <= u], epochs=epochs, seed=s)
+            net = R.train(D, ok[ok + core.H <= u], epochs=epochs, seed=s, **kw)
             for m in modes:
                 q = R.predict(net, D, org[sel], tf[m] if m else {h: None for h in HS} and None)
                 Q[m][sel] = np.where(np.isnan(Q[m][sel]), 0, Q[m][sel]) + q / len(seeds)
         if part:
             np.savez(part, **{str(m): Q[m][sel] for m in modes})
-        print("gru", level, a.date(), round(time.time() - t0), "s", flush=True)
+        print(name, level, a.date(), round(time.time() - t0), "s", flush=True)
     for m in others:
-        save(f"{C.target}_gru-{m}_{level}", C, org, Q[m][..., 4], Q=Q[m])
+        save(f"{C.target}_{name}-{m}_{level}", C, org, Q[m][..., 4], Q=Q[m])
     if others:
         return Q
     for m in modes:
-        save(f"{C.target}_gru_{level}{'star' if m == 'perfect' else ''}", C, org, Q[m][..., 4], Q=Q[m])
+        save(f"{C.target}_{name}_{level}{'star' if m == 'perfect' else ''}", C, org, Q[m][..., 4], Q=Q[m])
 
 
 def _ets_one(args):

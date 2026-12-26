@@ -558,9 +558,51 @@ def published():
     write(pd.DataFrame(rows), "published", False)
 
 
+def weekly():
+    """Energy of a whole week, Monday to Sunday, forecast on the first working day of the week before: the deadline of the grid code for weekly estimates.
+    The last known day is a Sunday, so the week lies 8 to 14 days ahead. A week counts for an area if all its seven days are scored."""
+    C, F = frame("energy")
+    on = F.test[:, 7:14].all(1) & (C.idx[F.org].dayofweek == 6)
+    Y = F.Y[on][:, :, 7:14].sum(-1)
+    arms = {"same as the last known week": K.load("energy", "naive", "L0")} | {f"combination {l}": K.combination("energy", l) for l in ("L0", "L1", "L2", "L2star")}
+    E = {k: 100 * np.abs(np.exp(P[on][:, :, 7:14]).sum(-1) / Y - 1) for k, P in arms.items()}
+    ref = {"combination L0": "same as the last known week", "combination L1": "combination L0", "combination L2": "combination L1", "combination L2star": "combination L2"}
+    rng = np.random.default_rng(0)
+    n = int(on.sum())
+    ix = (rng.integers(0, n - 3, (2000, int(np.ceil(n / 4))))[:, :, None] + np.arange(4)).reshape(2000, -1)[:, :n]            # blocks of four weeks
+    rows = []
+    for s, tag in ((AREAS, "34 areas"), (INDIA, "India")):
+        for k, e in E.items():
+            r = dict(series=tag, system=k, weeks=int(np.isfinite(e[:, 39]).sum()), MAPE=np.nanmean(np.nanmean(e[:, s], 0)), above_5=100 * np.nanmean(np.where(np.isfinite(e[:, s]), e[:, s] > 5, np.nan)))
+            if k in ref:
+                b = E[ref[k]]
+                both = np.isfinite(e[:, s]) & np.isfinite(b[:, s])
+                x, y = np.where(both, e[:, s], 0).sum(1), np.where(both, b[:, s], 0).sum(1)
+                q = x[ix].sum(1) / y[ix].sum(1) - 1
+                r |= dict(against=ref[k], change=100 * (x.sum() / y.sum() - 1), low=100 * np.percentile(q, 2.5), high=100 * np.percentile(q, 97.5))
+            rows.append(r)
+    write(pd.DataFrame(rows), "weekly", False)
+
+
+def reserve():
+    """Capacity that would have covered the under-forecast of the daily peak on 95 and 99 % of the days, day-ahead forecast: for India, and as the sum of what every area needs alone."""
+    C, F = frame("peak")
+    arms = {"same weekday of last week": K.load("peak", "naive", "L0")} | {f"combination {l}": K.combination("peak", l) for l in ("L0", "L1", "L2", "L2star")}
+    g = pd.read_csv(core.DATA / "source/gs_gridindia_forecast_error_daily.csv.gz", parse_dates=["date"]).drop_duplicates("date", keep="last")
+    op = g[g.measure == "peak"].set_index("date")["da_demand_err_pct"].abs().reindex(dates(F, 2)).to_numpy()
+    rows = []
+    for k, P in arms.items():
+        short = np.where(F.test[:, 1][:, None], F.Y[:, :, 1] - np.exp(P[:, :, 1]), np.nan) / 1000                               # GW, positive: forecast too low
+        e = F.pct(P)[:, 39, 1]
+        ok = np.isfinite(e) & np.isfinite(op)
+        rows.append(dict(system=k, days=int(np.isfinite(short[:, 39]).sum()), india_95=np.nanquantile(short[:, 39], .95), india_99=np.nanquantile(short[:, 39], .99), areas_95=np.nanquantile(short[:, AREAS], .95, axis=0).sum(),
+                         areas_99=np.nanquantile(short[:, AREAS], .99, axis=0).sum(), operator_days=int(ok.sum()), error_95=np.quantile(e[ok], .95), operator_error_95=np.quantile(op[ok], .95)))
+    write(pd.DataFrame(rows), "reserve", False)
+
+
 ALL = dict(weather=weather, weather_peak=lambda: weather("peak"), states=states, states_peak=lambda: states("peak"), periods=periods, periods_peak=lambda: periods("peak"),
            hot=hot, festivals=festivals, encodings=encodings, foundation=foundation, ranges=ranges, ranges_peak=lambda: ranges("peak"), reconciled=reconciled,
-           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights, published=published, operator_peak=operator_peak, festival_dates=festival_dates, clean_pairs=clean_pairs, rain_errors=rain_errors, measures=measures, mcs=mcs)
+           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights, published=published, operator_peak=operator_peak, festival_dates=festival_dates, clean_pairs=clean_pairs, rain_errors=rain_errors, measures=measures, mcs=mcs, weekly=weekly, reserve=reserve)
 
 if __name__ == "__main__":
     for n in (sys.argv[1:] or ALL):

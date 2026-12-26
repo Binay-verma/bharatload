@@ -83,10 +83,11 @@ class Data:
         return to(xe), to(xd), torch.from_numpy(self.typed[f]), torch.from_numpy(j.astype(np.int64)), z
 
 
-def train(D, origins, epochs=14, per_epoch=30000, seed=0, lr=2e-3, hidden=96, bs=256):
+def train(D, origins, epochs=14, per_epoch=30000, seed=0, lr=2e-3, hidden=96, bs=256, make=None):
+    """make: another network with the same inputs and outputs (attention.py)."""
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
-    net = Net(len(D.names), D.enc_dim(), D.dec_dim(), D.typed.shape[1] if D.use_flags else 0, hidden)
+    net = (make or Net)(len(D.names), D.enc_dim(), D.dec_dim(), D.typed.shape[1] if D.use_flags else 0, hidden)
     opt = torch.optim.AdamW(net.parameters(), lr=lr, weight_decay=1e-3)
     steps = epochs * (per_epoch // bs)
     sch = torch.optim.lr_scheduler.OneCycleLR(opt, lr, total_steps=steps, pct_start=0.15)

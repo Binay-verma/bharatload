@@ -7,6 +7,8 @@ python explore.py gbm            LightGBM with the three weather inputs, quarter
 python explore.py gbmfc          LightGBM trained on archived temperature forecasts where they exist (from June 2021)
 python explore.py gru            the recurrent network of the main runs, half-years from July 2024, with the mean of both weather models
 python explore.py places         ridge with one weather place per area in place of up to three: table x_places
+python explore.py choose         settings of a transformer, chosen on 2021-22 like all other settings: table x_transformer_settings
+python explore.py transformer    this transformer in place of the recurrent network, all half-years: table x_transformer
 python explore.py together       all additions in one system, step by step (needs level3.py ridge, gbm, fm and explore.py gru): table x_together
 python explore.py analyse        tables x_weather_models, x_trained_on_forecasts, x_fourth_member, x_ranges_by_season
 """
@@ -149,6 +151,70 @@ def gru():
     new = Q["forecast"][..., 4]
     on = np.isfinite(new)
     print("largest difference to the main run with the GFS forecast:", float(np.abs(new - main)[on].max()))
+
+
+SETTINGS = {"day tokens, 1 layer, width 64": dict(patch=1, layers=1, hidden=64, lr=1e-3), "week tokens, 2 layers, width 64": dict(patch=7, layers=2, hidden=64, lr=1e-3),
+            "week tokens, 2 layers, width 96": dict(patch=7, layers=2, hidden=96, lr=1e-3), "week tokens, 2 layers, width 96, learning rate doubled": dict(patch=7, layers=2, hidden=96, lr=2e-3)}
+
+
+def network(k):
+    """Arguments of gru.train for one setting."""
+    from functools import partial
+    import attention
+    k = dict(k)
+    return dict(make=partial(attention.Net, layers=k.pop("layers"), patch=k.pop("patch")), **k)
+
+
+def choose():
+    """Every setting with one seed, three half-years from July 2021, data up to 2022 only. Rule: lowest scaled error, mean over the 34 areas and the 14 horizons."""
+    import analysis as A
+    C = context.Context("energy", last="2022-12-31")
+    org = R.origins(C, "2021-07-01", "2022-12-30")
+    F = A.Frame(C, org, first="2021-07-02")
+    out, R.OUT = R.OUT, Path(os.environ["KEEP_PARTS"]) / "choose"
+    rows = []
+    for i, (tag, k) in enumerate(SETTINGS.items()):
+        t0 = time.time()
+        Q = R.gru(C, "L2", org, seeds=(0,), name=f"choose{i}", first="2021-07-01", **network(k))
+        e = F.scaled(Q["forecast"][..., 4].astype(float))[:, :34]
+        rows.append(dict(setting=tag, days=int(np.isfinite(e[:, 0, 0]).sum()), minutes=round((time.time() - t0) / 60, 1), **{f"h{h}": np.nanmean(e[:, :, h - 1]) for h in (1, 2, 3, 7, 14)}, mean=np.mean([np.nanmean(e[:, :, h]) for h in range(core.H)])))
+        print(rows[-1], flush=True)
+    R.OUT = out
+    put(rows, "x_transformer_settings")
+
+
+def transformer():
+    """The chosen setting in the back-test: same half-years and two seeds as the recurrent network."""
+    d = pd.read_csv(core.RESULTS / "tables/x_transformer_settings.csv")
+    best = d.sort_values("mean").setting.iloc[0]
+    print("setting:", best, flush=True)
+    C = context.Context("energy")
+    R.gru(C, "L2", R.origins(C), name="attention", **network(SETTINGS[best]))
+    transformer_table()
+
+
+def transformer_table():
+    """Against the recurrent network and the main system, alone and as fourth member of the combination."""
+    import analysis as A
+    import combine as K
+    import secondary as S
+    C, F = S.frame("energy")
+    load = lambda m, l="L2": K.load("energy", m, l)
+    main, net, att = K.combination("energy", "L2"), load("gru"), load("attention")
+    P = {"recurrent network": net, "transformer": att, "mean of both networks": (net + att) / 2, "main system": main, "with the recurrent network": (3 * main + net) / 4, "with the transformer": (3 * main + att) / 4,
+         "with the mean of both": (3 * main + (net + att) / 2) / 4, "recurrent network, measured temperature": load("gru", "L2star"), "transformer, measured temperature": load("attention", "L2star")}
+    ref = {"transformer": "recurrent network", "mean of both networks": "recurrent network", "with the recurrent network": "main system", "with the transformer": "main system", "with the mean of both": "main system",
+           "transformer, measured temperature": "recurrent network, measured temperature"}
+    rows = []
+    for h in (1, 2, 3, 5, 7, 10, 14):
+        for s, name in ((S.AREAS, "34 areas"), (S.INDIA, "India")):
+            for k, p in P.items():
+                r = dict(horizon=h, series=name, system=k, MASE=np.nanmean(F.scaled(p)[:, s, h - 1]), MAPE=np.nanmean(F.pct(p)[:, s, h - 1]))
+                if k in ref:
+                    r["against"] = ref[k]
+                    r["change"], r["low"], r["high"] = A.rel_ci(F, p, P[ref[k]], h, series=s, draws=2000)
+                rows.append(r)
+    put(rows, "x_transformer")
 
 
 def seasonal_deciles(F, P, recent=60, half=45, least=60):
@@ -377,4 +443,4 @@ def together():
 
 
 if __name__ == "__main__":
-    {"weather": weather, "shifts": shifts, "gbm": gbm, "gbmfc": gbmfc, "gru": gru, "places": places, "together": together, "analyse": analyse}[sys.argv[1]]()
+    {"weather": weather, "shifts": shifts, "gbm": gbm, "gbmfc": gbmfc, "gru": gru, "choose": choose, "transformer": transformer, "transformer_table": transformer_table, "places": places, "together": together, "analyse": analyse}[sys.argv[1]]()
