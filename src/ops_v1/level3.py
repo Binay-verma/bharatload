@@ -6,10 +6,13 @@ python level3.py ridge    ridge model            python level3.py gbm    LightGB
 python level3.py fm GPU_OUTPUT_FOLDER            foundation models (their series without the L3 effects come from the GPU run)
 python level3.py analyse                         table s_l3.csv: L3 against L2, all year and from June to September
 Forecast files: results/ops_v1/pred/energy_{ridge,gbm,chronos2,timesfm3,chronos3s}_{L3,L3star}.npz
+L3both (exploratory): L3 whose temperature forecast is the mean of the GFS and the ECMWF forecast (explore.py weather)
 """
 import json
+import os
 import sys
 import time
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -75,9 +78,7 @@ def one_place(p, q0, end, names, keep):
 
 def fetch(start="2024-01-01", end="2026-12-24"):
     """Quarter by quarter, two places at a time (about 165 of the service's units per place)."""
-    import os
     from concurrent.futures import ThreadPoolExecutor
-    from pathlib import Path
     names = [f"{v}_previous_day{k}" for v in HOURLY.values() for k in range(1, 8)]
     keep = Path(os.environ.get("KEEP_PARTS", core.DATA / "source"))
     q0 = list(pd.date_range(start, end, freq="QS"))
@@ -126,8 +127,18 @@ def forecasts(C):
     return {v: {h: pd.DataFrame(z[v][h - 1].astype(float), index=d, columns=list(z["areas"])).reindex(C.long) for h in R.HS} for v in VARS}
 
 
-def features(C, mode, h, fc):
+SUFFIX = {"forecast": "L3", "perfect": "L3star", "both": "L3both"}
+
+
+def two_contexts():
+    """The usual context, and one in which the temperature forecast is the mean of two weather models."""
+    return context.Context("energy"), context.Context("energy", weather_file="weather_both.npz")
+
+
+def features(C, mode, h, fc, Cb=None):
     """Temperature basis plus the eight extra features, dict series -> date x p."""
+    if mode == "both":
+        C, mode = Cb, "forecast"
     a, b = C.hinges(mode, h), extra_features(C, mode, h, fc)
     return {s: np.concatenate([a[s], np.nan_to_num(b[s])], 1) for s in C.names}
 
@@ -145,14 +156,14 @@ def full(P, org, sel, C):
 
 def ridge():
     import two_stage
-    C = context.Context("energy")
+    C, Cb = two_contexts()
     fc, eff, org = forecasts(C), make_effects(C), R.origins(C)
     first = int(np.flatnonzero(C.idx[org] >= FIRST)[0]) // R.EVERY * R.EVERY          # same blocks as in the main run
     sel = np.arange(first, len(org))
-    for m in ("forecast", "perfect"):
-        w = {h: features(C, m, h, fc) for h in R.HS}
+    for m in SUFFIX:
+        w = {h: features(C, m, h, fc, Cb) for h in R.HS}
         P = two_stage.run(C.ly, eff, None, w, C.typed, C.pooled, org[sel], R.HS, every=R.EVERY, **R.RIDGE)
-        R.save(f"energy_ridge_L3{'star' if m == 'perfect' else ''}", C, org, full(P, org, sel, C))
+        R.save(f"energy_ridge_{SUFFIX[m]}", C, org, full(P, org, sel, C))
 
 
 def plain(C, mode, h, fc):
@@ -181,11 +192,12 @@ def plain(C, mode, h, fc):
 
 def gbm(keep=.35, rounds=500):
     import gbm as G
-    C = context.Context("energy")
+    C, Cb = two_contexts()
     fc, org = forecasts(C), R.origins(C)
-    G_table = lambda mode, o, hs, target, rng=None, kp=1.0: pd.concat([G.table(C.ly, C.pooled, C.typed, lambda h: C.temps(mode, h), lambda h: plain(C, mode, h, fc), o[h] if isinstance(o, dict) else o, [h], C.names,
+    kind = lambda mode: "forecast" if mode == "both" else mode
+    G_table = lambda mode, o, hs, target, rng=None, kp=1.0: pd.concat([G.table(C.ly, C.pooled, C.typed, lambda h: (Cb if mode == "both" else C).temps(kind(mode), h), lambda h: plain(C, kind(mode), h, fc), o[h] if isinstance(o, dict) else o, [h], C.names,
                                                                               target, rng, kp, ("fest", "temp", "wx")) for h in hs], ignore_index=True)
-    P = {m: np.full((len(org), len(C.names), core.H), np.nan) for m in ("forecast", "perfect")}
+    P = {m: np.full((len(org), len(C.names), core.H), np.nan) for m in SUFFIX}
     free = R.lockdown_mask(C.idx)
     allo = np.array([i for i in range(40, C.n - 1) if free[i]])
     rng = np.random.default_rng(1)
@@ -195,6 +207,13 @@ def gbm(keep=.35, rounds=500):
         u = C.idx.get_indexer([a])[0] - 1
         oo = org[(org > u) & (C.idx[org] < b)]
         t0 = time.time()
+        part = Path(os.environ["KEEP_PARTS"]) / f"l3gbm_{a.date()}.npz" if "KEEP_PARTS" in os.environ else None
+        if part and part.exists():                          # quarter finished before an interruption, with the state of the random numbers after it
+            z = np.load(part)
+            for mode in P:
+                P[mode][pos[oo]] = z[mode]
+            rng.bit_generator.state = json.loads(str(z["state"]))
+            continue
         for g in R.GROUPS:
             kp = min(1.0, keep * 14 / (len(g) * 2.5))
             tr = G_table("perfect", {h: allo[allo + h <= u] for h in g}, g, True, rng, kp)
@@ -203,23 +222,24 @@ def gbm(keep=.35, rounds=500):
                 te = G_table(mode, oo, g, False)
                 p = m.predict(te[cols].to_numpy(np.float32), num_threads=G.PARAMS["num_threads"]) + te["_L"].to_numpy()
                 P[mode][pos[te["_o"].to_numpy()], te["_j"].to_numpy(), te["h"].to_numpy() - 1] = p
+        if part:
+            np.savez(part, state=json.dumps(rng.bit_generator.state), **{mode: P[mode][pos[oo]] for mode in P})
         print("L3", a.date(), round(time.time() - t0), "s", flush=True)
     for mode, p in P.items():
-        R.save(f"energy_gbm_L3{'star' if mode == 'perfect' else ''}", C, org, p)
+        R.save(f"energy_gbm_{SUFFIX[mode]}", C, org, p)
 
 
 def fm(folder):
-    from pathlib import Path
     from fm_effects import SMALL, target_effects, unpack_forecast
-    C = context.Context("energy")
+    C, Cb = two_contexts()
     fc, org = forecasts(C), R.origins(C)
     memo = {}
 
     def w(mode, h):
         if (mode, h) not in memo:
-            memo[(mode, h)] = features(C, mode, h, fc)
+            memo[(mode, h)] = features(C, mode, h, fc, Cb)
         return memo[(mode, h)]
-    E = target_effects(C, org, "L3", eff=make_effects(C), weather=w)
+    E = target_effects(C, org, "L3", eff=make_effects(C), weather=w, modes=list(SUFFIX))
     late = C.idx[org] >= FIRST
     for name in SMALL:
         f = Path(folder) / f"energy_{name}_L3.npz"
@@ -227,7 +247,7 @@ def fm(folder):
             print("not there:", f.name); continue
         M, _ = unpack_forecast(dict(np.load(f)))
         for m, e in E.items():
-            R.save(f"energy_{name}_L3{'star' if m == 'perfect' else ''}", C, org, np.where(late[:, None, None], M + e, np.nan))
+            R.save(f"energy_{name}_{SUFFIX[m]}", C, org, np.where(late[:, None, None], M + e, np.nan))
 
 
 def analyse():

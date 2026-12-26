@@ -50,3 +50,7 @@
   Nothing changed in the analysis.
 - 26 December 2026, 06:21 IST. Added as exploratory, before any hourly forecast for a region was made: the method of the quarter-hour extension, unchanged, on the hourly demand of the five regions and of India for target
   days from January 2023 to April 2024, where the hourly data end (`quarter.py regions_fm`, `quarter.py regions`).
+- 26 December 2026, 06:25 IST, before any result of level L3 was known. Added as exploratory: all additions in one system (`explore.py together`). The steps are fixed: main system; the mean of two weather models as
+  temperature forecast; rain, humidity and sunshine (level L3); the recurrent network as fourth member, all with equal weights. Scored on target days from 15 July 2024, like the second weather model. For this,
+  `level3.py` also makes L3 forecasts with the mean temperature of both weather models (files `L3both`), and the recurrent network of the main run is trained again with the same seeds for the half-years from
+  July 2024 (`explore.py gru`), because its weights had not been stored.

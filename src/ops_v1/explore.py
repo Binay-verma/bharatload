@@ -5,6 +5,8 @@ python explore.py weather        a second weather model: data/ops_v1/weather_ecm
 python explore.py shifts         ridge and foundation models with these inputs (only the effects of the target days change)
 python explore.py gbm            LightGBM with the three weather inputs, quarters from July 2024
 python explore.py gbmfc          LightGBM trained on archived temperature forecasts where they exist (from June 2021)
+python explore.py gru            the recurrent network of the main runs, half-years from July 2024, with the mean of both weather models
+python explore.py together       all additions in one system, step by step (needs level3.py ridge, gbm, fm and explore.py gru): table x_together
 python explore.py analyse        tables x_weather_models, x_trained_on_forecasts, x_fourth_member, x_ranges_by_season
 """
 import json
@@ -134,6 +136,18 @@ def gbmfc():
             memo[h] = {s: (p[s] if s == "last7" else np.where(late, f[s], p[s])) for s in p}
         return memo[h]
     _quarters(C, R.origins(C), R.FIRST, train, {"gbm-trainfc": lambda h: C.temps("forecast", h)}, "trained on forecasts")
+
+
+def gru():
+    """Same seeds and same training as in the main run, so the networks are the same; only the temperature forecast of the target days changes."""
+    Cs = contexts()
+    C = Cs["gfs"]
+    org = R.origins(C)
+    Q = R.gru(C, "L2", org, start=FROM, others={"both": Cs["both"]})
+    main = np.load(core.RESULTS / "pred/energy_gru_L2.npz")["P"]
+    new = Q["forecast"][..., 4]
+    on = np.isfinite(new)
+    print("largest difference to the main run with the GFS forecast:", float(np.abs(new - main)[on].max()))
 
 
 def seasonal_deciles(F, P, recent=60, half=45, least=60):
@@ -279,5 +293,55 @@ def analyse():
     put(rows, "x_ranges_by_season")
 
 
+STEPS = ("main system", "+ second weather model", "+ rain, humidity, sunshine", "+ recurrent network")
+
+
+def together():
+    """The additions one after the other. Every step keeps equal weights; nothing is tuned on the scored days."""
+    import analysis as A
+    import combine as K
+    import secondary as S
+    from primary import operator_error
+    C, F = S.frame("energy")
+    org = R.origins(C)
+    f = {k: np.load(core.DATA / f"weather_{k}.npz")["fc"] for k in ("mean", "ecmwf")}
+    big = [C.names.index(a) for a, on in zip(np.load(core.DATA / "weather_mean.npz")["areas"], (np.abs(f["mean"] - f["ecmwf"]) > 1e-6).any((0, 1))) if on]
+    L = A.Frame(C, org, first="2024-07-15")
+    load = lambda m, l: K.load("energy", m, l)
+    sh = load("shift-both", "L2")
+    three = lambda l: (load("ridge", l) + load("gbm", l) + K.fm("energy", l)) / 3
+    P = {STEPS[0]: K.combination("energy", "L2"), STEPS[1]: (load("ridge", "L2") + sh + K.fm("energy", "L2") + sh + load("gbm-both", "L2")) / 3, STEPS[2]: three("L3both")}
+    P[STEPS[3]] = (3 * P[STEPS[2]] + load("gru-both", "L2")) / 4
+    P["measured weather"] = (3 * three("L3star") + load("gru", "L2star")) / 4
+    month = pd.DatetimeIndex(L.date.ravel()).month.to_numpy().reshape(L.date.shape)
+    rows = []
+    for tag, on in (("all", np.ones(L.date.shape, bool)), ("June to September", (month >= 6) & (month <= 9))):
+        for h in (1, 2, 3, 5, 7, 10, 14):
+            for s, name in ((big, "23 large areas"), (S.AREAS, "34 areas"), (S.INDIA, "India")):
+                for k, p in P.items():
+                    r = dict(period=tag, horizon=h, series=name, system=k, days=int((np.isfinite(L.scaled(p)[:, 39, h - 1]) & on[:, h - 1]).sum()))
+                    for what in ("scaled", "pct"):
+                        r[{"scaled": "MASE", "pct": "MAPE"}[what]] = np.nanmean(np.where(on[:, h - 1][:, None], getattr(L, what)(p)[:, s, h - 1], np.nan))
+                    if k != STEPS[0]:
+                        r["change"], r["low"], r["high"] = A.rel_ci(L, p, P[STEPS[0]], h, series=s, mask=on, draws=2000)
+                    rows.append(r)
+    put(rows, "x_together")
+    # the same systems against the operator's published error, day-ahead, India
+    op = operator_error(F)
+    E = {k: L.pct(p)[:, 39, 1] for k, p in P.items()}
+    ok = np.isfinite(op) & np.isfinite(E[STEPS[0]]) & np.isfinite(E[STEPS[3]])
+    d = pd.DataFrame([dict(system="operator, published", days=int(ok.sum()), mean=op[ok].mean(), median=np.median(op[ok]), above_3=100 * (op[ok] > 3).mean())]
+                     + [dict(system=k, days=int(ok.sum()), mean=e[ok].mean(), median=np.median(e[ok]), above_3=100 * (e[ok] > 3).mean(), closer=100 * (e[ok] < op[ok]).mean()) for k, e in E.items()])
+    put(d, "x_together_operator")
+    # ranges of the extended system from its own errors, target days from 2025 on
+    G = A.Frame(C, org, first="2025-01-01")
+    rows = []
+    for k in (STEPS[0], STEPS[3]):
+        q = P[k][..., None] + A.error_deciles(G, P[k], least=120)
+        cv, cr = A.coverage(G, q), A.crps(G, q)
+        rows += [dict(system=k, horizon=h, days=int(np.isfinite(cv[:, 39, h - 1]).sum()), coverage=np.nanmean(cv[:, S.AREAS, h - 1]), coverage_india=np.nanmean(cv[:, 39, h - 1]), score=np.nanmean(cr[:, S.AREAS, h - 1]), score_india=np.nanmean(cr[:, 39, h - 1])) for h in (1, 2, 7, 14)]
+    put(rows, "x_together_ranges")
+
+
 if __name__ == "__main__":
-    {"weather": weather, "shifts": shifts, "gbm": gbm, "gbmfc": gbmfc, "analyse": analyse}[sys.argv[1]]()
+    {"weather": weather, "shifts": shifts, "gbm": gbm, "gbmfc": gbmfc, "gru": gru, "together": together, "analyse": analyse}[sys.argv[1]]()
