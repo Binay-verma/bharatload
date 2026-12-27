@@ -1,3 +1,5 @@
-quantity,horizon,days,india_mape,india_inside,areas_mape,areas_inside
-energy,1,1,1.65,0.0,3.2,82.35
-peak,1,1,0.42,100.0,3.74,73.53
+quantity,horizon,days,india_mape,india_inside,areas_mape,areas_inside,operator_days,operator,ours_same_days
+energy,1,2,1.26,50.0,3.52,80.88,,,
+energy,2,1,0.71,100.0,4.11,88.24,0.0,,
+peak,1,2,0.43,100.0,3.91,76.47,,,
+peak,2,1,0.41,100.0,4.95,82.35,,,
