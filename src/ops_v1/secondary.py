@@ -669,9 +669,21 @@ def two_percent():
     write(d.rename_axis("area").reset_index(), "two_percent", False)
 
 
+def official_years():
+    """Energy of whole financial years in the demand panel against the energy supplied that the Ministry of Power published for every state. The last year ends in February 2026.
+    Days without a value count with the mean of the other days."""
+    o = pd.read_csv(core.DATA / "source/official_yearly_energy.csv", index_col=0)
+    y = pd.read_csv(core.DATA / "energy_GWh.csv", index_col=0, parse_dates=True)
+    d = pd.DataFrame({k: 100 * (y.loc[a:b].mean() * len(pd.date_range(a, b)) / o[k] - 1) for k, a, b in (("2022-23", "2022-04-01", "2023-03-31"), ("2023-24", "2023-04-01", "2024-03-31"), ("2024-25", "2024-04-01", "2025-03-31"),
+                                                                                                         ("2025-26 to February", "2025-04-01", "2026-02-28"))}).loc[y.columns]
+    x = d.loc[core.ALL34].abs()
+    d.loc["median of the absolute values, 34 areas"], d.loc["areas within 2 %"] = x.median(), (x < 2).sum()
+    write(d.rename_axis("area").reset_index(), "official_years", False)
+
+
 ALL = dict(weather=weather, weather_peak=lambda: weather("peak"), states=states, states_peak=lambda: states("peak"), periods=periods, periods_peak=lambda: periods("peak"),
            hot=hot, festivals=festivals, encodings=encodings, foundation=foundation, ranges=ranges, ranges_peak=lambda: ranges("peak"), reconciled=reconciled,
-           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights, published=published, operator_peak=operator_peak, festival_dates=festival_dates, clean_pairs=clean_pairs, rain_errors=rain_errors, measures=measures, mcs=mcs, weekly=weekly, reserve=reserve, official_states=official_states, named_days=named_days, energymap_states=energymap_states, two_percent=two_percent)
+           operator=operator, volume=volume, temperature=temperature, effects=effects, weights=weights, published=published, operator_peak=operator_peak, festival_dates=festival_dates, clean_pairs=clean_pairs, rain_errors=rain_errors, measures=measures, mcs=mcs, weekly=weekly, reserve=reserve, official_states=official_states, named_days=named_days, energymap_states=energymap_states, two_percent=two_percent, official_years=official_years)
 
 if __name__ == "__main__":
     for n in (sys.argv[1:] or ALL):

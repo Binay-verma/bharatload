@@ -5,6 +5,8 @@ python live.py prepare FOLDER   only without a GPU: reads the foundation-model f
 python live.py write   takes the last origin of every back-test file at level L2 and writes
                        data/ops_v1/live/live_forecast_<origin>.csv (median, 10 % and 90 % points)
 python live.py score PANEL_ENERGY.csv PANEL_PEAK.csv   compares it with values published later (same layout as energy_GWh.csv)
+python live.py week    the days from 25 to 31 December 2026, before the registered test begins: this forecast and the daily forecasts made since then (daily.py)
+                       -> results/ops_v1/tables/s_live_week.csv
 """
 import hashlib
 import sys
@@ -79,5 +81,33 @@ def score(energy_csv, peak_csv):
     print(g[g.area == "India"][["quantity", "target_date", "forecast", "low10", "high90", "actual", "ape"]].round(2).to_string(index=False))
 
 
+def week(first="2026-12-25", last="2026-12-31"):
+    """Forecasts for the days between the end of the study and the registered test, against the published values and against the same weekday of the last known week."""
+    D = core.ROOT / "data/ops_v1_daily"
+    f = [pd.read_csv(OUT / "live_forecast_2026-12-24.csv").assign(made="2026-12-26 02:14:00+05:30")] + [pd.read_csv(x) for x in sorted(D.glob("forecast_*.csv")) if x.stem[-10:] > "2026-12-24"]
+    d = pd.concat(f)
+    d = d[(d.target_date >= first) & (d.target_date <= last)].copy()
+    Y = {}
+    for t, u in UNIT.items():
+        new = pd.read_csv(D / f"new_{t}_input.csv", index_col=0).where(pd.read_csv(D / f"new_{t}_scored.csv", index_col=0).astype(bool))
+        Y[t] = pd.concat([pd.read_csv(core.DATA / f"{t}_{u}.csv", index_col=0), new])
+    back = lambda day: str((pd.Timestamp(day) - pd.Timedelta(days=7)).date())
+    d["actual"] = [Y[q].at[t, a] for q, a, t in zip(d.quantity, d.area, d.target_date)]
+    d["week_ago"] = [Y[q].at[back(t), a] for q, a, t in zip(d.quantity, d.area, d.target_date)]                 # known on the day of the forecast for horizons up to 7
+    d["error"], d["naive"] = 100 * (d.forecast / d.actual - 1).abs(), 100 * (d.week_ago / d.actual - 1).abs()
+    d["inside"] = ((d.actual >= d.low10) & (d.actual <= d.high90)).where(d.actual.notna())
+    d["before_the_day"] = pd.to_datetime(d.made) < pd.to_datetime(d.target_date).dt.tz_localize("Asia/Kolkata")
+    rows = []
+    for q in UNIT:
+        for tag, x in (("forecast of 24 December, 1 to 7 days ahead", d[(d.origin == "2026-12-24") & (d.horizon <= 7)]), *((f"daily forecasts, {h} day{'s' if h > 1 else ''} ahead", d[d.horizon == h]) for h in (1, 2, 3))):
+            x = x[x.quantity == q]
+            for name, on in (("34 areas", x.area.isin(core.ALL34)), ("India", x.area == "India")):
+                g = x[on & x.actual.notna()]
+                rows.append(dict(quantity=q, forecasts=tag, series=name, days=g.target_date.nunique(), values=len(g), error=g.error.mean(), week_ago=g.naive.mean(), inside=100 * g.inside.astype(float).mean(), days_made_before=int(g[g.before_the_day].target_date.nunique())))
+    t = pd.DataFrame(rows)
+    t.to_csv(core.RESULTS / "tables/s_live_week.csv", index=False)
+    print(t.round(2).to_string())
+
+
 if __name__ == "__main__":
-    {"prepare": prepare, "write": write, "score": score}[sys.argv[1]](*sys.argv[2:])
+    {"prepare": prepare, "write": write, "score": score, "week": week}[sys.argv[1]](*sys.argv[2:])

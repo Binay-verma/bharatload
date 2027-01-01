@@ -110,3 +110,6 @@
   job now has a planned start every 30 minutes and ends at once if there is no new report (`.github/workflows/daily_forecast.yml`). `daily.py`, the models and all settings are unchanged.
 - 2 January 2027, 01:22 IST. Observation: the newest note of Grid-India on its forecast error in the source is that for 13 November 2026, although the source asks for new notes twice a day. Since October 2023 no gap had been longer than four
   days, but some notes were uploaded up to three months late. Test P1 needs these notes; if fewer than 120 valid days have one, P1 is only described, as the rules say.
+- 2 January 2027, 01:35 IST. The daily job also writes a page with the newest forecast and the errors so far (`daily_page.py`). It only reads the files of `daily.py`.
+- 2 January 2027, 01:35 IST. Added as descriptive, as a check of the demand data from outside: the energy of whole financial years in the demand panel against the yearly figures of the Ministry of Power for every state
+  (`secondary.py official_years`). Nothing in the data was changed because of it. The forecasts for 25 to 31 December 2026 were compared with the published values (`live.py week`); these days lie before the registered test.

@@ -57,6 +57,9 @@ jobs:
         run: pip install --extra-index-url https://download.pytorch.org/whl/cpu -r docs/ops_v1/requirements-daily.txt
       - if: steps.look.outputs.go == 'yes'
         run: python src/ops_v1/daily.py
+      - if: steps.look.outputs.go == 'yes'
+        continue-on-error: true                                     # the page only shows what daily.py has stored
+        run: python src/ops_v1/daily_page.py
       - name: keep the result
         if: steps.look.outputs.go == 'yes'
         run: |

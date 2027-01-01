@@ -28,7 +28,7 @@ Every forecast uses only what was known on the forecast day, including archived 
 ## A new forecast every day
 
 An automatic job ([daily_forecast.yml](.github/workflows/daily_forecast.yml)) reads the newest report and weather forecast every day, writes a forecast for the next 14 days to
-`data/ops_v1_daily/` and scores the earlier ones (`scores.csv`, `summary.csv`). The rules of a test on the days from January to June 2027 are in
+`data/ops_v1_daily/` and scores the earlier ones (`scores.csv`, `summary.csv`). **The newest forecast and the errors so far are on [this page](data/ops_v1_daily/README.md).** The rules of a test on the days from January to June 2027 are in
 [PROSPECTIVE_2027.md](docs/ops_v1/PROSPECTIVE_2027.md) and were registered on OSF before the first of these days: <https://osf.io/ts653>.
 
 ## Where things are

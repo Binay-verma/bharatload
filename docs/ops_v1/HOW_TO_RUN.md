@@ -38,7 +38,7 @@ the long runs (`gru`, `explore.py gbm` and `gbmfc`, `long_history.py gbm`) store
 | Command | What it writes |
 |---|---|
 | `python src/ops_v1/primary.py` | the seven tests and the accuracy tables |
-| `python src/ops_v1/secondary.py` | all other tables (`s_*.csv`); one table alone: for example `secondary.py mcs`, `published`, `weekly` (energy of a week), `reserve`, `official_states` (errors reported by seven state centres), `energymap_states` (live errors of a website), `two_percent` |
+| `python src/ops_v1/secondary.py` | all other tables (`s_*.csv`); one table alone: for example `secondary.py mcs`, `published`, `weekly` (energy of a week), `reserve`, `official_states` (errors reported by seven state centres), `energymap_states` (live errors of a website), `two_percent`, `official_years` (yearly energy of every state against the ministry's figures) |
 | `python src/ops_v1/explore.py weather`, `shifts`, `gbm`, `gbmfc`, `analyse` | the exploratory comparisons (`x_*.csv`) |
 | `python src/ops_v1/level3.py fetch`, `build`, `ridge`, `gbm`, `fm FOLDER`, `analyse` | rain, humidity and sunshine from 2024 |
 | `python src/ops_v1/explore.py gru`, `together` | all additions in one system (after `level3.py`) |
@@ -54,7 +54,9 @@ the long runs (`gru`, `explore.py gbm` and `gbmfc`, `long_history.py gbm`) store
 | `python src/ops_v1/check_numbers.py` | computes the main numbers a second time with separate code and compares. In a fresh copy of the repository it takes the small copies of the forecasts, so it runs at once (about one minute) without any model |
 | `python src/ops_v1/live.py write` | the forecast for the next 14 days |
 | `python src/ops_v1/live.py score ENERGY.csv PEAK.csv` | compares that forecast with values published later |
-| `python src/ops_v1/daily.py` | loads the newest report and weather, makes a new 14-day forecast and scores all earlier ones; files in `data/ops_v1_daily`. Packages: `requirements-daily.txt`. `.github/workflows/daily_forecast.yml` runs it every day on GitHub |
+| `python src/ops_v1/live.py week` | the forecasts for 25 to 31 December 2026 against the published values |
+| `python src/ops_v1/more_models.py inputs`, `run MODEL TARGET`, then `python src/ops_v1/new_model_tables.py` | newer foundation models on the same days (exploratory): Toto 2.0 in four sizes, t0-gamma, TiRex-2, Timestral-209M; packages `toto-models`, `tfc-t0[torch]`, `tirex-2` and https://github.com/mistralai/timestral |
+| `python src/ops_v1/daily.py` | loads the newest report and weather, makes a new 14-day forecast and scores all earlier ones; files in `data/ops_v1_daily`. Packages: `requirements-daily.txt`. `.github/workflows/daily_forecast.yml` runs it every day on GitHub; `daily_page.py` writes the page that GitHub shows with that folder |
 | `python src/ops_v1/prospective.py run` | the three tests on the daily forecasts for January to June 2027, rules in `PROSPECTIVE_2027.md`; `power` applies the same tests to the back-test |
 | `python src/ops_v1/pack_forecasts.py` | small copies of the main forecasts in `results/ops_v1/forecasts/`; the file says how to read them |
 | `OPS_FIGURES=figures python src/ops_v1/figures.py` | the figures of the paper |

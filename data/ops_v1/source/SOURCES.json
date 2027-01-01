@@ -54,5 +54,10 @@
   "from": "Kaggle dataset 'Delhi Electricity Load Data (5-min resolution)', https://www.kaggle.com/datasets/prash4nt/delhi-sldc-load-data-5-min-resolution, through the unchanged copy in https://github.com/Swastik2740S/From-Diurnal-to-Bimodal-Measuring-the-Nocturnal-Shift-in-Delhi-s-Peak-Electricity-Demand (Dataset/power data/5_min_2023to2026.csv), loaded on 26 December 2026",
   "sha256": "c76cb50f274efae548b62740a4542c3d23652ff914b32f5246c93de01ab2581f",
   "licence": "terms of the uploader, which we could not read; for this reason the file is not part of this repository, only the forecasts' daily errors"
+ },
+ "official_yearly_energy.csv": {
+  "what": "Energy supplied (million kWh) to every state and region in the financial years 2022-23, 2023-24, 2024-25 and from April 2025 to February 2026; names as in this study; read on 2 January 2027",
+  "from": "Ministry of Power, press release of 30 March 2026, Table 2, https://pib.gov.in/PressReleasePage.aspx?PRID=2246901",
+  "licence": "Government of India press release; facts quoted with the source"
  }
 }
