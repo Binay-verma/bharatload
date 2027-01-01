@@ -99,3 +99,14 @@
   could be read as if all models were frozen. No rule and no program changed.
 - 27 December 2026, 01:02 IST. The prospective test was registered on OSF at 01:01 IST (https://osf.io/ts653), before the first target day. `PROSPECTIVE_2027.md` and `prospective.py` are unchanged since the checksums in the registration.
 - 27 December 2026, 01:24 IST. The daily job moves to the public repository https://github.com/Binay-verma/bharatload. The job in the private repository is skipped from now on. Program, settings and times are the same.
+- 2 January 2027, 01:21 IST, before any forecast of these models had been scored. Added as exploratory, at the wish of the author: newer foundation models on the same days as the three members of the system
+  (`more_models.py`): Toto 2.0 of Datadog with 4, 22 and 313 million weights, t0-gamma of The Forecasting Company, TiRex-2 of NX-AI and Timestral-209M of Mistral AI. Toto 2.0 with one billion weights runs only from every fourth
+  origin, because of its computing time. Choice: weights that are open for research, near the top of the public comparison GIFT-Eval at the end of 2026, and small enough for two processor cores. All read the same input as the members:
+  the last 730 days of the adjusted log demand of level L2, one pass, no training. Comparisons, fixed now: (1) each alone against each member; (2) each in place of the mean of the three members in the combination; (3) each as fourth
+  member of this mean, with equal weights; (4) all new models and the three members together in this mean. Measures: mean scaled error of the 34 areas and percentage error of India, for energy and peak, two days ahead and as the mean
+  over the 14 horizons; Diebold-Mariano test against the system for energy two days ahead, with Holm's correction over the comparisons (2) to (4). The system of the registered test stays as it is, whatever the result.
+- 2 January 2027, 01:22 IST. Repair of the daily job, because forecasts came too late: GitHub started the three runs of a day 4 to 11 hours after the planned time, and on 30 December a run waited more than two hours for a computer. The
+  forecasts two days ahead for 29 and 31 December were therefore made after midnight (01:36 and 00:56 IST). Both days lie before the test; the forecasts for 1 and 2 January were made in time (31 December 22:42, 1 January 22:57 IST). The
+  job now has a planned start every 30 minutes and ends at once if there is no new report (`.github/workflows/daily_forecast.yml`). `daily.py`, the models and all settings are unchanged.
+- 2 January 2027, 01:22 IST. Observation: the newest note of Grid-India on its forecast error in the source is that for 13 November 2026, although the source asks for new notes twice a day. Since October 2023 no gap had been longer than four
+  days, but some notes were uploaded up to three months late. Test P1 needs these notes; if fewer than 120 valid days have one, P1 is only described, as the rules say.
