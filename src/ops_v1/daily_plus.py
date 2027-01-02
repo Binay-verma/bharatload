@@ -1,12 +1,15 @@
 """Exploratory daily forecast: the system with all additions, next to the registered one (daily.py), which this program only reads.
 
-The system is the one of the paper's section on additions: ridge, LightGBM and FM with the mean of two weather models (GFS and ECMWF), rain, humidity
+The system is the one of the paper's section on additions: ridge, LightGBM and FM with the mean of several weather models, rain, humidity
 and sunshine (weight 1/4 each), the recurrent network (1/4) and, for the energy, the change that the corrected festival dates and the separate festival
-weights make (weight 3/4). It is no part of the registered test of 2027; nothing here can change a file of data/ops_v1_daily.
+weights make (weight 3/4). The temperature is the mean of GFS and ECMWF and, in forecasts made from 3 January 2027 on, of GFS, ECMWF and AIFS, the
+machine-learning model of the ECMWF (rules and test: docs/ops_v1/PROTOCOL_CHANGES.md, 2 January 2027). It is no part of the registered test of 2027;
+nothing here can change a file of data/ops_v1_daily.
 
 python daily_plus.py              weather, forecast from the last day for which daily.py has made one, and the comparison of both systems
 python daily_plus.py history      once: errors of the back-test for the 80 % ranges -> results/ops_v1/forecasts/plus_history.npz
 python daily_plus.py check DAY    the forecast of a day of the back-test, made by this program, against the stored one
+python daily_plus.py trial        after a change of this program: the newest forecast once more in another folder -> trial_DAY.csv, which is used nowhere
 Files: data/ops_v1_daily_plus
 """
 import os
@@ -25,7 +28,7 @@ OUT = Path(os.environ.get("OPS_PLUS", core.ROOT / "data/ops_v1_daily_plus"))
 HISTORY = core.ROOT / "results/ops_v1/forecasts/plus_history.npz"
 LEADS = range(1, 8)
 MEASURED = {"precip_mm": "precipitation_sum", "rh_mean_pct": "relative_humidity_2m_mean", "sw_rad_mj": "shortwave_radiation_sum"}
-ECMWF = "ecmwf_ifs025"
+ECMWF, AIFS = "ecmwf_ifs025", "ecmwf_aifs025_single"
 
 
 def read(name, **kw):
@@ -44,6 +47,66 @@ def day_values(h, names, need=22):
     g = x.groupby(x.index.normalize())
     n = g.count()
     return pd.DataFrame({v: (g[c].mean() if v.startswith("rh") else g[c].sum() * (.0036 if v.startswith("sun") else 1)).where(n[c] >= need) for v, c in names.items()}).rename_axis("date").reset_index()
+
+
+def most_hours(j, name, need=20):
+    """Mean of the hourly values of a day with at least 20 of them, as in the archive of AIFS."""
+    h = pd.Series(j["hourly"][name], index=pd.DatetimeIndex(j["hourly"]["time"]), dtype=float)
+    g = h.groupby(h.index.normalize())
+    return g.mean().where(g.count() >= need)
+
+
+def aifs(T):
+    """Archived forecasts of AIFS for the days after the study and its forecast of today. The system works without them, with a warning."""
+    p, old, names = places(), read("aifs.csv", parse_dates=["date"]), {f"lead{k}": f"temperature_2m_previous_day{k}" for k in LEADS}
+    f = OUT / f"today_aifs_{T.date()}.csv"
+    if f.exists():
+        return
+    late, A, B = max((pd.Timestamp(D.now().date()) - T).days - 1, 0), [], []
+    a = D.END + pd.Timedelta(days=1) if old is None else max(D.END + pd.Timedelta(days=1), min(T - pd.Timedelta(days=9), old.date.max() + pd.Timedelta(days=1)))
+    try:
+        for i in range(0, len(p), 8):
+            s = p.iloc[i:i + 8]
+            if T > D.END:
+                for x, j in zip(s.id, D.ask("previous-runs-api", "forecast", s, hourly=",".join(names.values()), models=AIFS, start_date=str(a.date()), end_date=str(T.date()))):
+                    A.append(pd.DataFrame({n: most_hours(j, c) for n, c in names.items()}).rename_axis("date").reset_index().assign(id=x))
+            for x, j in zip(s.id, D.ask("api", "forecast", s, hourly="temperature_2m", models=AIFS, forecast_days=9, past_days=late)):
+                B.append(most_hours(j, "temperature_2m").rename("mean").rename_axis("date").reset_index().assign(id=x))
+            time.sleep(1)
+    except D.NoWeather as x:
+        print(f"::warning::AIFS: {x}; the forecast is made with GFS and ECMWF only"); return
+    if A:
+        d = pd.concat([x for x in (old, *A) if x is not None]).drop_duplicates(["id", "date"], keep="last").sort_values(["id", "date"])
+        d[["id", "date", *names]].to_csv(OUT / "aifs.csv", index=False, float_format="%.3f")
+    pd.concat(B)[["id", "date", "mean"]].to_csv(f, index=False, float_format="%.3f")
+
+
+def three_models(T, pts):
+    """AIFS corrected with its own past errors, like the others, and the mean of the three models in place of the mean of GFS and ECMWF (program of the test: more_weather.py)."""
+    import weather_build as WB
+    today = read(f"today_aifs_{T.date()}.csv", parse_dates=["date"])
+    if today is None:
+        return 0
+    a = pd.read_csv(D.STUDY / "source/weather_more_models.csv.gz", parse_dates=["date"]).query("model == 'aifs'").drop(columns="model")
+    a = pd.concat([x for x in (a[a.date <= D.END], read("aifs.csv", parse_dates=["date"])) if x is not None], ignore_index=True)
+    z, ec = np.load(core.DATA / "weather_mean.npz"), np.load(core.DATA / "weather_ecmwf.npz")["fc"].astype(float)
+    idx = pd.DatetimeIndex(z["dates"].astype("datetime64[D]"))
+    F = lambda x: pd.DataFrame(x.astype(float), index=idx, columns=list(z["areas"]))
+    obs, normal, gfs = F(z["obs"]), F(z["normal"]), z["fc"].astype(float)
+    ec = np.where(np.abs(ec - gfs) > 1e-6, ec, np.nan)                         # areas and days without ECMWF hold the GFS value in the file
+    now, out = WB.area_means(today.rename(columns={"mean": "v"})[["id", "date", "v"]], pts, "v", idx), gfs.copy()
+    big = [list(z["areas"]).index(x) for x in places().area]
+    for h in range(1, core.H + 1):
+        if h <= 7:
+            r = WB.area_means(a.rename(columns={f"lead{h}": "v"})[["id", "date", "v"]], pts, "v", idx)
+            r.loc[T + pd.Timedelta(days=h)] = now.loc[T + pd.Timedelta(days=h)]
+            r7 = r
+        else:
+            r = (r7 - normal).shift(h - 7) + normal
+        m = np.nanmean(np.stack([gfs[h - 1], ec[h - 1], WB.correct(r, obs, normal, h).to_numpy()]), 0)
+        out[h - 1][:, big] = m[:, big]
+    np.savez_compressed(core.DATA / "weather_both.npz", fc=out.astype(np.float32), **{k: z[k] for k in ("dates", "areas", "obs", "normal")})
+    return int(now.loc[T + pd.Timedelta(days=1):T + pd.Timedelta(days=7)].iloc[:, big].notna().all(axis=1).sum())
 
 
 def weather(T):
@@ -79,6 +142,7 @@ def weather(T):
             B = D.ask("api", "forecast", s, hourly=",".join(HOURLY.values()), models="gfs_seamless", forecast_days=9, past_days=late)
             R += [day_values(y["hourly"], HOURLY).merge(D.daily_mean(x, "temperature_2m").rename("mean").rename_axis("date").reset_index(), how="outer").assign(id=n, area=g) for n, g, x, y in zip(s.id, s.area, A, B)]
         pd.concat(R)[["id", "area", "date", "mean", *HOURLY]].to_csv(f, index=False, float_format="%.3f")
+    aifs(T)
     print("additional weather up to", T.date())
 
 
@@ -109,6 +173,7 @@ def folder(d):
     pd.concat([pd.read_csv(D.STUDY / n, dtype=str) for n in ("festival_corrections.csv", "festival_corrections_2027.csv")]).to_csv(d / "festival_corrections.csv", index=False)      # dates after the study, added when the states publish their lists
     core.DATA, core.RESULTS = d, d / "results"
     explore.weather()
+    print("days of the forecast of AIFS that are used:", three_models(T, pts))
     L.build()
     return T
 
@@ -186,7 +251,7 @@ def system(base, store):
     from fm_effects import target_effects
     import two_stage
     from threadpoolctl import threadpool_limits
-    P, X, E, V_C = {}, {}, {}, None
+    P, X, E = {}, {}, {}
     for target in D.UNIT:
         C, Cb = L.two_contexts(target)
         T, org, fc = C.idx[-1], np.array([C.n - 1]), L.forecasts(C)
@@ -257,6 +322,27 @@ def forecast():
     print(i[["target_date", "quantity", "forecast", "low10", "high90"]].to_string(index=False)); print("minutes", round((time.time() - t0) / 60, 1))
 
 
+def trial():
+    """The newest stored forecast is made again with the present program and the present weather forecasts, to see that a change works. The stored forecast stays."""
+    global OUT
+    import shutil
+    T = registered().stem.split("_")[1]
+    name, keep = f"forecast_{T}.csv", OUT
+    if not (keep / name).exists():
+        print("no stored forecast from", T); return
+    with tempfile.TemporaryDirectory() as t:
+        OUT = Path(shutil.copytree(keep, Path(t) / "plus"))
+        (OUT / name).unlink()
+        forecast()
+        new, air = read(name), read(f"today_aifs_{T}.csv")
+        OUT = keep
+    k = ["origin", "target_date", "horizon", "quantity", "unit", "area"]
+    d = read(name)[k + ["forecast"]].merge(new[k + ["forecast", "made"]], on=k, suffixes=("_stored", "_trial"))
+    d["change_pct"] = (100 * (d.forecast_trial / d.forecast_stored - 1)).round(3)
+    d.assign(aifs_places=0 if air is None else air.id.nunique()).to_csv(OUT / f"trial_{T}.csv", index=False)
+    print(d[(d.area == "India") & (d.horizon <= 7)].to_string(index=False))
+
+
 def compare():
     """Both systems on the same days; page README.md."""
     y = {t: D.panel(t).where(D.panel(t, "scored").astype(bool)) for t in D.UNIT}
@@ -268,7 +354,8 @@ def compare():
     d["actual"] = [y[q][a].get(pd.Timestamp(t), np.nan) for q, a, t in zip(d.quantity, d.area, d.target_date)]
     i = d[(d.origin == d.origin.max()) & (d.area == "India")].pivot(index="target_date", columns="quantity", values=["forecast", "forecast_registered"])
     text = ["# Daily forecasts of the system with all additions", "**Exploratory.** This page is no part of the registered test. The registered forecasts are in [ops_v1_daily](../ops_v1_daily/README.md). "
-            "Here the same models also read a second weather model, rain, humidity and sunshine; a recurrent network and corrected festival dates are added (`src/ops_v1/daily_plus.py`).",
+            "Here the same models also read a second weather model, rain, humidity and sunshine; a recurrent network and corrected festival dates are added (`src/ops_v1/daily_plus.py`). "
+            "Forecasts with data up to 2 January 2027 or later also use AIFS, the machine-learning weather model of the ECMWF, as third source of the temperature. On past days since August 2025 this lowered the day-ahead error for India by 7 %.",
             f"Last day with known demand: {d.origin.max()}. Forecast made on {d.made.max()}.", "## India, next 14 days",
             "\n".join(["| Day | Energy, GWh | Registered system | Daily peak, GW | Registered system |", "|---|---|---|---|---|"] + [f"| {t} | {r['forecast', 'energy']:,.0f} | {r['forecast_registered', 'energy']:,.0f} | {r['forecast', 'peak'] / 1000:,.1f} | {r['forecast_registered', 'peak'] / 1000:,.1f} |" for t, r in i.iterrows()])]
     d = d[d.actual.notna()].copy()
@@ -298,25 +385,25 @@ def unpack(f):
 
 
 def history(first="2025-11-01"):
-    add, new, old = stored()
-    idx, names, peak = unpack(core.ROOT / "results/ops_v1/forecasts/peak_additions_L3.npz")
+    """The back-test of the system as it runs now, with three temperature models (aifs_full.py pack)."""
+    idx, names, E = unpack(core.ROOT / "results/ops_v1/forecasts/energy_additions-aifs_L3.npz")
+    P = unpack(core.ROOT / "results/ops_v1/forecasts/peak_additions-aifs_L3.npz")[2]
     on = idx >= first
-    E = (add + .75 * (new - old))[on]
-    np.savez_compressed(HISTORY, origin=idx[on].values.astype("datetime64[D]"), series=np.array(names), energy=E.astype(np.float32), peak=peak[on].astype(np.float32))
-    print("stored", on.sum(), "origins, missing", int(np.isnan(E).sum()), int(np.isnan(peak[on]).sum()))
+    np.savez_compressed(HISTORY, origin=idx[on].values.astype("datetime64[D]"), series=np.array(names), energy=E[on].astype(np.float32), peak=P[on].astype(np.float32))
+    print("stored", on.sum(), "origins, missing", int(np.isnan(E[on]).sum()), int(np.isnan(P[on]).sum()))
 
 
 def check(day):
     """A day inside the back-test: all files are cut at that day, the forecasts made k days before stand for the forecast of today."""
     global OUT
-    import run_local as R
     T = pd.Timestamp(day)
     assert D.END == T, "set OPS_END to the same day"
     _, g, _, e, _ = D.points()
     r = pd.read_csv(D.STUDY / "source/l3_gfs_previous_days.csv.gz", parse_dates=["date"])
-    add, new, old = stored()
-    i, _, peak = unpack(core.ROOT / "results/ops_v1/forecasts/peak_additions_L3.npz")
-    i = i.get_loc(T)
+    _, new, old = stored()
+    (i, _, energy), (_, _, peak) = [unpack(core.ROOT / f"results/ops_v1/forecasts/{k}_additions-aifs_L3.npz") for k in D.UNIT]
+    i, n = i.get_loc(T), unpack(core.ROOT / "results/ops_v1/forecasts/peak_additions_L3.npz")[0].get_loc(T)
+    air = pd.read_csv(D.STUDY / "source/weather_more_models.csv.gz", parse_dates=["date"]).query("model == 'aifs'")
     area = places().set_index("id").area
     with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b, tempfile.TemporaryDirectory() as d:
         D.OUT, OUT = Path(a), Path(b)
@@ -329,17 +416,13 @@ def check(day):
         x = pd.concat([at(e, k, ["id", "date", f"mean_lead{k}"]).set_axis(["id", "date", "mean"], axis=1).assign(area=lambda q: q.id.map(area))
                        .merge(at(r, k, ["area", "date", *[f"{v}_lead{k}" for v in ("rain", "rh", "sun")]]).set_axis(["area", "date", "rain", "rh", "sun"], axis=1)) for k in LEADS])
         x.to_csv(OUT / f"today_{T.date()}.csv", index=False)
+        pd.concat([at(air, k, ["id", "date", f"lead{k}"]).set_axis(["id", "date", "mean"], axis=1) for k in LEADS]).to_csv(OUT / f"today_aifs_{T.date()}.csv", index=False)
         assert folder(d) == T
-        P, parts = system(old[i], os.environ.get("KEEP_PARTS", b))
+        P, parts = system(old[n], os.environ.get("KEEP_PARTS", b))
     say = lambda n, p, q: print(f"{n:<28} mean difference {100 * np.nanmean(np.abs(p - q)):.3f} %, largest {100 * np.nanmax(np.abs(p - q)):.3f} %, day-ahead India {100 * (p - q)[39, 1]:+.3f} %")
-    say("energy, all additions", P["energy"], (add + .75 * (new - old))[i])
-    say("energy, without festivals", parts["additions"]["energy"], add[i])
-    say("festival part", parts["festival"], new[i])
+    say("energy, all additions", P["energy"], energy[i])
+    say("festival part", parts["festival"], new[n])
     say("peak, all additions", P["peak"], peak[i])
-    f = core.ROOT / "results/ops_v1/pred"
-    for k, n in (("peak ridge", "peak_ridge_L3both"), ("peak gbm", "peak_gbm_L3both"), ("peak gru", "peak_gru-both_L2")):
-        say(k, parts[k], np.load(f / f"{n}.npz")["P"][i])
-    say("peak fm", parts["peak fm"], np.mean([np.load(f / f"peak_{m}_L3both.npz")["P"][i] for m in D.MODELS], axis=0))
 
 
 import weather_build
@@ -351,6 +434,8 @@ if __name__ == "__main__":
         history()
     elif what[0] == "check":
         check(what[1])
+    elif what[0] == "trial":
+        trial()
     else:
         OUT.mkdir(parents=True, exist_ok=True)
         try:

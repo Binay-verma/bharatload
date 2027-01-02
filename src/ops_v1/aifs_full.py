@@ -4,6 +4,7 @@ python aifs_full.py shifts          ridge and foundation models: change of the e
 python aifs_full.py gbm TARGET      LightGBM with rain, humidity and sunshine, trained for the quarters from July 2025 on, both temperature inputs
 python aifs_full.py gru TARGET      recurrent network, half-years from July 2025 on, both temperature inputs
 python aifs_full.py analyse         table x_aifs_full
+python aifs_full.py pack            the system with AIFS for the origins from July 2025 on -> forecasts/TARGET_additions-aifs_L3.npz, for daily_plus.py
 The finished parts are kept in the folder KEEP_PARTS. Needs weather_w-aifs.npz (more_weather.py weather).
 """
 import os
@@ -74,23 +75,44 @@ def gru(target):
     R.gru(C, "L2", R.origins(C), others=Cs, name="gruA", first=FIRST)
 
 
+def systems(target, C, org):
+    """The system of the back-test with two temperature models and the change that AIFS makes through each group of members. Logs."""
+    import daily_plus as D
+    load = lambda n: np.load(core.RESULTS / f"pred/{target}_{n}.npz")["P"].astype(float)
+    if target == "energy":
+        add, new, old = D.stored()
+        base = add + .75 * (new - old)
+    else:
+        i, _, base = D.unpack(core.RESULTS / "forecasts/peak_additions_L3.npz")
+        assert (i == C.idx[org]).all()
+    sh, tree, net = load("shift-aifs_L3"), load("gbm-three_L3") - load("gbm-two_L3"), load("gruA-three_L2") - load("gruA-two_L2")
+    return base, {"ridge and foundation models": sh / 2, "LightGBM": tree / 4, "recurrent network": net / 4}
+
+
+def pack():
+    import secondary as S
+    for target in ("energy", "peak"):
+        C, _ = S.frame(target)
+        org = R.origins(C)
+        base, steps = systems(target, C, org)
+        on = C.idx[org] >= FIRST
+        P = (base + sum(steps.values()))[on]
+        ref = np.nanmedian(P, axis=2).astype(np.float32)
+        d = (P - ref[:, :, None]) / 1e-4
+        step = np.where(np.isfinite(d), np.round(d), -32768).astype(np.int16)
+        assert np.nanmax(np.abs(d)) < 32000
+        np.savez_compressed(core.RESULTS / f"forecasts/{target}_additions-aifs_L3.npz", origin=C.idx[org][on].values.astype("datetime64[D]"), series=np.array(C.names), ref=ref, step=step)
+        print(target, P.shape, "missing", int(np.isnan(P).sum()))
+
+
 def analyse():
     import analysis as A
-    import daily_plus as D
     import secondary as S
     rows = []
     for target in ("energy", "peak"):
         C, _ = S.frame(target)
         org = R.origins(C)
-        load = lambda n: np.load(core.RESULTS / f"pred/{target}_{n}.npz")["P"].astype(float)
-        if target == "energy":
-            add, new, old = D.stored()
-            base = add + .75 * (new - old)
-        else:
-            i, _, base = D.unpack(core.RESULTS / "forecasts/peak_additions_L3.npz")
-            assert (i == C.idx[org]).all()
-        sh, tree, net = load("shift-aifs_L3"), load("gbm-three_L3") - load("gbm-two_L3"), load("gruA-three_L2") - load("gruA-two_L2")
-        steps = {"ridge and foundation models": sh / 2, "LightGBM": tree / 4, "recurrent network": net / 4}
+        base, steps = systems(target, C, org)
         L_ = A.Frame(C, org, first=SCORED)
         big = [C.names.index(a) for a in np.load(core.DATA / "weather_l3.npz")["areas"]]
         for h in (1, 2, 3, 5, 7, 10, 14):
@@ -106,4 +128,4 @@ def analyse():
 
 
 if __name__ == "__main__":
-    {"shifts": shifts, "gbm": lambda: gbm(sys.argv[2]), "gru": lambda: gru(sys.argv[2]), "analyse": analyse}[sys.argv[1]]()
+    {"shifts": shifts, "gbm": lambda: gbm(sys.argv[2]), "gru": lambda: gru(sys.argv[2]), "analyse": analyse, "pack": pack}[sys.argv[1]]()

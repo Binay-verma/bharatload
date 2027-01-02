@@ -390,6 +390,24 @@ def january():
     t = pd.read_csv(TAB / "x_festival_check.csv").set_index(["what", "model", "horizon", "series", "days"])
     members = ("ridge", "gbm", "chronos2", "timesfm3", "chronos3s")
     get = lambda level, h: (lambda f: geometric([f["ridge"], f["gbm"], geometric([f[m] for m in members[2:]])]))({m: forecast(f"energy_{m}_{level}", h) for m in members})
+    # AIFS in the system with all additions, from the stored forecasts of both versions
+    full = pd.read_csv(TAB / "x_aifs_full.csv")
+    full = full[full.new_input == "all members"].set_index(["target", "horizon", "series"])
+    for target in ("energy", "peak"):
+        for h in (2, 7):
+            def stored(name):
+                z = np.load(SMALL / f"{name}.npz"); k = z["step"][:, :, h - 1]
+                return pd.DataFrame(np.exp(np.where(k == -32768, np.nan, z["ref"].astype(float) + k * 1e-4)), index=pd.DatetimeIndex(z["origin"].astype("datetime64[D]")) + pd.Timedelta(days=h), columns=[str(s) for s in z["series"]])
+            old_ = stored(f"{target}_additions_L3")
+            if target == "energy":
+                old_ = old_ * (get("L2fest", h) / get("L2", h)) ** .75
+            (a, q), (b, _) = errors(target, stored(f"{target}_additions-aifs_L3"), h), errors(target, old_, h)
+            for tag, columns in (("23 areas", big), ("India", ["India"])):
+                u, v, r = a.loc["2025-08-01":, columns].to_numpy(), b.loc["2025-08-01":, columns].to_numpy(), full.loc[target, h, tag]
+                same(f"all additions with AIFS, {target}, {tag}, h{h}: error", np.nanmean(q.loc["2025-08-01":, columns].to_numpy()), r.MAPE_three, 2e-3)
+                d = 100 * (np.nanmean(u) / np.nanmean(v) - 1)
+                assert abs(d - r.change) < 0.1, (target, tag, h, d, r.change)
+                print(f"ok  all additions with AIFS, {target}, {tag}, h{h}: change {d:.3f} against {r.change:.3f}")
     for h in (2, 7):
         a, b = (errors("energy", get(level, h), h)[0][A34] for level in ("L2fest", "L2"))
         festival = pd.DataFrame(False, index=a.index, columns=A34)

@@ -50,6 +50,9 @@ jobs:
           key: weights-1
       - if: steps.look.outputs.go == 'yes'
         run: pip install --extra-index-url https://download.pytorch.org/whl/cpu -r docs/ops_v1/requirements-daily.txt
+      - name: trial after a change of the program
+        if: github.event_name == 'push'
+        run: python src/ops_v1/daily_plus.py trial
       - if: steps.look.outputs.go == 'yes'
         run: python src/ops_v1/daily_plus.py
       - name: keep the result
