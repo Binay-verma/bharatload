@@ -160,3 +160,7 @@
   computer, and then starts the next run. This works only after the owner of the repository has set the wait timer; until then the schedule and a start by hand remain. `daily.py`, the models and all settings are unchanged.
 - 2 January 2027, 12:21 IST. The forecast with the demand up to 1 January was made at 12:10 IST by the same job, started by hand at 12:07 IST to test the start. The report had appeared a few minutes before. The chain was tested up to the wait timer: a
   run can start the next one, and without a timer the chain ends at once.
+
+## 2 January 2027, 14:31 IST, exploratory daily forecast with all additions
+
+A second daily program, `src/ops_v1/daily_plus.py`, runs from now on after the registered one. It uses the system with all additions (second weather model, rain, humidity, sunshine, recurrent network, corrected festival dates). It only reads the files of `daily.py`, writes to `data/ops_v1_daily_plus` and has its own workflow. The registered system, its program and its forecasts are unchanged, and the forecasts of the second program are no part of the registered test. Check on 16 October 2026 against the back-test: the energy forecasts differ by 0.5 % on average over all series and horizons, the day-ahead forecast of India by 0.2 %. The causes are the random row sample of LightGBM and the seasonal normal temperature of future days, which a live program must take from the year before.
