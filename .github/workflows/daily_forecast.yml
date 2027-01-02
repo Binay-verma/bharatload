@@ -47,6 +47,10 @@ on:
         description: started by the run of an hour ago
         type: boolean
         default: false
+      least:
+        description: minutes that the chain must have waited (0 only as a test)
+        type: number
+        default: 30
   push:
     branches: [main]
     paths:
@@ -140,8 +144,9 @@ jobs:
       - name: start the next run
         env:
           GH_TOKEN: ${{ github.token }}
+          LEAST: ${{ inputs.least || (inputs.least == 0 && '0') || '30' }}
         run: |
           end=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" -q '.jobs[] | select(.name == "forecast") | .completed_at')
           waited=$(( ($(date +%s) - $(date -d "$end" +%s)) / 60 ))
-          if (( waited < 30 )); then echo "waited $waited minutes: the environment hourly has no wait timer, so no further run is started"; exit 0; fi
+          if (( waited < LEAST )); then echo "waited $waited minutes: the environment hourly has no wait timer, so no further run is started"; exit 0; fi
           gh workflow run daily_forecast.yml -R "$GITHUB_REPOSITORY" --ref main -f chain=true
