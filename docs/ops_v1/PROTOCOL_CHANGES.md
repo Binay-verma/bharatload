@@ -158,3 +158,5 @@
   that of Chronos-2 and 0.7 % higher than those of TimesFM-3.0 and Chronos-3-small. In place of the mean of the three members it changes the error of BharatLoad by +0.13 % (-0.10 to 0.44), as fourth member by -0.02 % (-0.08 to 0.06).
 - 2 January 2027, 12:12 IST. Third repair of the start of the daily job. Since 09:15 IST GitHub has started none of the planned runs. The job can now start its own next run: a second job waits one hour in an environment with a wait timer, which uses no
   computer, and then starts the next run. This works only after the owner of the repository has set the wait timer; until then the schedule and a start by hand remain. `daily.py`, the models and all settings are unchanged.
+- 2 January 2027, 12:21 IST. The forecast with the demand up to 1 January was made at 12:10 IST by the same job, started by hand at 12:07 IST to test the start. The report had appeared a few minutes before. The chain was tested up to the wait timer: a
+  run can start the next one, and without a timer the chain ends at once.
