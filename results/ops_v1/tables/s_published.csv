@@ -1,10 +1,19 @@
 project,target,horizon,period,input,theirs,ours,level,days
-arun0786-co,"India, energy",1,12 Nov 2024 to 11 Nov 2026,weather of the target day unknown,1.16,1.1140790383980383,L1,730
-arun0786-co,"India, energy",1,12 Nov 2024 to 11 Nov 2026,measured weather of the target day,1.03,0.8360462502918441,L2*,730
-arun0786-co,"India, energy",7,12 Nov 2024 to 11 Nov 2026,weather of the target day unknown,3.14,3.122097246398416,L1,730
-arun0786-co,"India, energy",7,12 Nov 2024 to 11 Nov 2026,measured weather of the target day,2.25,1.7793392737985545,L2*,730
-sanwal-05,"states, energy, median",1,1 Jan 2023 to 27 Apr 2024,measured weather of the target day,3.29,2.691953342523195,L2*,483
-suryanshi265,"India, energy",7,1 Jan 2025 to 30 Nov 2026,measured weather of the target day,3.17,1.7639244459862522,L2*,699
-Grid-Sentinel,"India, peak",2,20 Jan 2024 to 21 Dec 2026,archived weather forecasts,1.8,1.5455386789717773,L2,1067
-Grid-Sentinel,"5 regions, peak, median",2,20 Jan 2024 to 21 Dec 2026,archived weather forecasts,3.17,2.63800248227994,L2,1067
-Grid-Sentinel,"22 states, peak, median",2,20 Jan 2024 to 21 Dec 2026,archived weather forecasts,4.22,3.4342168754759412,L2,1067
+arun0786-co,"India, energy",1,12 Nov 2024 to 11 Nov 2026,weather of the target day unknown,1.16,1.1140284454772282,L1,730
+arun0786-co,"India, energy",1,12 Nov 2024 to 11 Nov 2026,measured weather of the target day,1.03,0.8361958249530169,L2*,730
+arun0786-co,"India, energy",7,12 Nov 2024 to 11 Nov 2026,weather of the target day unknown,3.14,3.122022109410437,L1,730
+arun0786-co,"India, energy",7,12 Nov 2024 to 11 Nov 2026,measured weather of the target day,2.25,1.7792671558555109,L2*,730
+sanwal-05,"states, energy, median",1,1 Jan 2023 to 27 Apr 2024,measured weather of the target day,3.29,2.691986925898599,L2*,483
+suryanshi265,"India, energy",7,1 Jan 2025 to 30 Nov 2026,measured weather of the target day,3.17,1.7638775134014362,L2*,699
+Grid-Sentinel,"India, peak",2,20 Jan 2024 to 21 Dec 2026,archived weather forecasts,1.8,1.5454808995459097,L2,1067
+Grid-Sentinel,"5 regions, peak, median",2,20 Jan 2024 to 21 Dec 2026,archived weather forecasts,3.17,2.6380017926235504,L2,1067
+Grid-Sentinel,"22 states, peak, median",2,20 Jan 2024 to 21 Dec 2026,archived weather forecasts,4.22,3.4342832540489274,L2,1067
+Gridalytics,"32 states, peak, mean",2,3 Jan to 24 Dec 2026,weather forecast of the evening before,3.74,3.787025904297858,L2,356
+Gridalytics,"32 states, peak, mean",3,3 Jan to 24 Dec 2026,weather forecast of the evening before,4.09,4.146779340073281,L2,356
+Gridalytics,"32 states, peak, mean",5,3 Jan to 24 Dec 2026,weather forecast of the evening before,4.63,4.616856028224303,L2,356
+Gridalytics,"32 states, peak, mean",8,3 Jan to 24 Dec 2026,weather forecast of the evening before,5.21,5.154254213797947,L2,356
+Gridalytics,"32 states, peak, mean",2,3 Jan to 24 Dec 2026,weather forecast of the evening before,3.74,3.601508029653334,"L2, evening",356
+musunuruchetan,"13 states, peak, mean",2,1 Jan to 22 Dec 2026,archived weather forecasts,3.8,3.6468912393037254,L2,356
+Gridalytics,"India, hours of the day",2,2 Jan to 24 Dec 2026,weather forecast of the evening before,2.46,1.8484334306817676,"L2, quarter hours",354
+Soham286,"India, energy",3,9 Aug to 6 Nov 2026,archived weather forecasts,2.0,1.8618003261954235,L2,90
+Soham286,"India, peak",3,9 Aug to 6 Nov 2026,archived weather forecasts,3.7,2.330154486999497,L2,90

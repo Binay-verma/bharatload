@@ -13,7 +13,12 @@ PRED = R.OUT
 
 
 def load(target, model, level, what="P"):
-    with np.load(PRED / f"{target}_{model}_{level}.npz") as z:
+    f = PRED / f"{target}_{model}_{level}.npz"
+    small = core.RESULTS / "forecasts" / f.name
+    if what == "P" and not f.exists() and small.exists():               # a fresh copy of the repository has only these, rounded to 0.01 %
+        with np.load(small) as z:
+            return np.where(z["step"] == -32768, np.nan, z["ref"][:, :, None].astype(float) + z["step"] * 1e-4)
+    with np.load(f) as z:
         return z[what].astype(float)
 
 
@@ -23,6 +28,8 @@ def fm(target, level, what="P"):
 
 
 def combination(target, level):
+    if not (PRED / f"{target}_ridge_{level}.npz").exists():
+        return load(target, "combination", level)
     return (load(target, "ridge", level) + load(target, "gbm", level) + fm(target, level)) / 3
 
 

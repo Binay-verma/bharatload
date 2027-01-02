@@ -123,6 +123,7 @@ def main():
         run = max(run, min(1, (7 - i) * raw[k][2]))
         same(f"{k} p after Holm", run, t.loc[k, "p_holm"], 1e-6 + 1e-3 * run)
     later()
+    january()
     print("all numbers agree" + (" (small copies of the forecasts, rounded to 0.01 %)" if PACKED else ""))
 
 
@@ -210,8 +211,8 @@ def later():
     y = actual("energy")
     big = [str(a) for a in np.load(DATA / "weather_l3.npz")["areas"]]
 
-    def change(A, B, h, first, columns):
-        a, b = (errors("energy", X, h)[0][columns].loc[first:] for X in (A, B))
+    def change(A, B, h, first, columns, target="energy"):
+        a, b = (errors(target, X, h)[0][columns].loc[first:] for X in (A, B))
         a, b = a.where(b.notna()), b.where(a.notna())
         return 100 * (np.nansum(a.to_numpy()) / np.nansum(b.to_numpy()) - 1)
     t = pd.read_csv(TAB / "s_l3.csv")
@@ -230,6 +231,15 @@ def later():
     for h in (2, 7):
         for tag, columns in (("23 large areas", big), ("India", ["India"])):
             same(f"all additions: change h{h} {tag}", change(everything(h), combination("energy", "L2", h), h, "2024-07-15", columns), t[tag, h], 1e-3)
+    t = pd.read_csv(TAB / "x_together_peak.csv")
+    t = t[t.system.str.contains("network")].set_index(["series", "horizon"]).change
+    for h in (2, 7, 14):
+        if PACKED:
+            peak = forecast("peak_additions_L3", h)
+        else:
+            peak = np.exp(.75 * np.log(combination("peak", "L3both", h)) + .25 * np.log(forecast("peak_gru-both_L2", h)))
+        for tag, columns in (("23 large areas", big), ("34 areas", A34), ("India", ["India"])):
+            same(f"all additions, peak: change h{h} {tag}", change(peak, combination("peak", "L2", h), h, "2024-07-15", columns, "peak"), t[tag, h], 2e-3)
     if not PACKED:                                                                   # the transformer and the models with demand from 2013 are not among the small copies
         t = pd.read_csv(TAB / "x_transformer.csv").set_index(["series", "system", "horizon"])
         u = pd.read_csv(TAB / "x_long_history.csv")
@@ -258,6 +268,75 @@ def later():
     t = t[t.system == "combination L2"].set_index("series").MAPE
     same("energy of a week, areas", w[A34].mean().mean(), t["34 areas"], 1e-4)
     same("energy of a week, India", w["India"].mean(), t["India"], 1e-4)
+
+
+def january():
+    """Numbers that were added in January 2027: evening forecast, peak against two other projects, yearly energy of the Ministry of Power, newer foundation models, checked festival calendar."""
+    z = np.load(SMALL / "evening_h2.npz")
+    days, t = pd.DatetimeIndex(z["origin"].astype("datetime64[D]")) + pd.Timedelta(days=2), pd.read_csv(TAB / "x_evening.csv").set_index(["target", "model", "series"])
+    evening = {k: pd.DataFrame(np.exp(z[k].astype(float)), index=days, columns=[str(x) for x in z["series"]]) for k in ("energy", "peak")}
+    groups = (("34 areas", A34), ("India", ["India"]))
+    for target in ("energy", "peak"):
+        a, q = errors(target, evening[target], 2)
+        for tag, columns in groups:
+            same(f"evening forecast, {target}, {tag}: MASE", np.nanmean(a[columns].to_numpy()), t.MASE_evening[target, "combination", tag], 1e-5)
+            same(f"evening forecast, {target}, {tag}: MAPE", np.nanmean(q[columns].to_numpy()), t.MAPE_evening[target, "combination", tag], 1e-4)
+    t = pd.read_csv(TAB / "s_peak_projects.csv").set_index("area")
+    for name, F in (("ours", combination("peak", "L2", 2)), ("evening", evening["peak"])):
+        q = errors("peak", F, 2)[1]
+        for n, first, last in ((32, "2026-01-03", "2026-12-24"), (13, "2026-01-01", "2026-12-22")):
+            c = t[f"{name}_{n}"].dropna()
+            same(f"peak of {n} states in 2026, {name}", q.loc[first:last, list(c.index)].mean().mean(), c.mean(), 1e-4)
+            same(f"peak of {n} states in 2026, number of states", len(c), n, 0)
+    o, t, y = pd.read_csv(DATA / "source/official_yearly_energy.csv", index_col=0), pd.read_csv(TAB / "s_official_years.csv").set_index("area"), pd.read_csv(DATA / "energy_GWh.csv", index_col=0, parse_dates=True)
+    for year, first, last in (("2022-23", "2022-04-01", "2023-03-31"), ("2024-25", "2024-04-01", "2025-03-31")):
+        for a in ("India", "Uttar Pradesh" if "Uttar Pradesh" in y else "UP", "Sikkim"):
+            v = y.loc[first:last, a].reindex(pd.date_range(first, last))
+            same(f"energy of {year} against the ministry, {a}", 100 * (v.fillna(v.mean()).sum() / o.loc[a, year] - 1), t.loc[a, year], 1e-3)
+    there = lambda f: (SMALL if PACKED else PRED).joinpath(f + ".npz").exists()
+    single = pd.read_csv(TAB / "n_single.csv").set_index(["target", "series", "model"])
+    swap = pd.read_csv(TAB / "n_changes.csv").set_index(["target", "series", "horizon", "variant"]).change
+    for target in ("energy", "peak"):
+        old = {m: forecast(f"{target}_{m}_L2", 2) for m in ("ridge", "gbm", "chronos2", "timesfm3", "chronos3s")}
+        three = geometric([old[m] for m in ("chronos2", "timesfm3", "chronos3s")])
+        ours = errors(target, geometric([old["ridge"], old["gbm"], three]), 2)[0]
+        for m in ("toto2_4m", "toto2_22m", "toto2_313m", "t0gamma", "timestral", "tirex2"):
+            if not there(f"{target}_{m}_L2"):
+                continue
+            F = forecast(f"{target}_{m}_L2", 2)
+            a, q = errors(target, F, 2)
+            four = errors(target, geometric([old["ridge"], old["gbm"], np.exp((3 * np.log(three) + np.log(F)) / 4)]), 2)[0]
+            for tag, columns in groups:
+                same(f"{m}, {target}, {tag}: MASE", np.nanmean(a[columns].to_numpy()), single.loc[(target, tag, m), "MASE h2"], 1e-5)
+                same(f"{m}, {target}, {tag}: MAPE", np.nanmean(q[columns].to_numpy()), single.loc[(target, tag, m), "MAPE h2"], 1e-4)
+                u, v = four[columns], ours[columns].where(four[columns].notna())
+                d = 100 * (np.nansum(u.where(v.notna()).to_numpy()) / np.nansum(v.to_numpy()) - 1)
+                assert abs(d - swap[target, tag, 2, f"{m} as fourth member of FM"]) < (0.03 if PACKED else 1e-3), (m, target, tag, d)
+                print(f"ok  {m} as fourth member, {target}, {tag}: change {d:.3f}")
+    # checked calendar: the flags of every area are made again here from the two lists of dates
+    typed = pd.read_csv(DATA / "festival_typed.csv", index_col=0, parse_dates=True)
+    dates, fix = pd.read_csv(DATA / "festival_dates.csv", parse_dates=["date"]), pd.read_csv(DATA / "festival_corrections.csv", parse_dates=["old", "new"])
+    parts = {}
+    for c in typed.columns:
+        cut = max(c.rfind("+"), c.rfind("-"))
+        parts[c] = (c[:cut], int(c[cut:])) if cut > 0 else (c, 0)
+    t = pd.read_csv(TAB / "x_festival_check.csv").set_index(["what", "model", "horizon", "series", "days"])
+    members = ("ridge", "gbm", "chronos2", "timesfm3", "chronos3s")
+    get = lambda level, h: (lambda f: geometric([f["ridge"], f["gbm"], geometric([f[m] for m in members[2:]])]))({m: forecast(f"energy_{m}_{level}", h) for m in members})
+    for h in (2, 7):
+        a, b = (errors("energy", get(level, h), h)[0][A34] for level in ("L2fest", "L2"))
+        festival = pd.DataFrame(False, index=a.index, columns=A34)
+        for s in A34:
+            mine = fix[[x.startswith("all") and s not in [k.strip() for k in x[8:].split(";")] or s in [k.strip() for k in x.split(";")] for x in fix.areas]]
+            for c, (family, k) in parts.items():
+                d = list(dates[dates.family == family].date)
+                new = [dict(zip(mine[mine.family == family].old, mine[mine.family == family].new)).get(x, x) for x in d]
+                festival.loc[festival.index.isin(pd.DatetimeIndex(d + new) + pd.Timedelta(days=k)), s] = True
+        for tag, on in (("all days", festival | True), ("festival days", festival), ("other days", ~festival)):
+            u, v = a.where(on).to_numpy(), b.where(on).to_numpy()
+            d, r = 100 * (np.nansum(u) / np.nansum(v) - 1), t.change["all changes", "system", h, "34 areas", tag]
+            assert abs(d - r) < (0.05 if PACKED else 1e-3), (h, tag, d, r)
+            print(f"ok  checked calendar, {tag}, h{h}: change {d:.3f} against {r:.3f}")
 
 
 if __name__ == "__main__":

@@ -555,6 +555,35 @@ def published():
     st = [s for s in pd.read_csv(core.DATA / "source/gs_weather_daily.csv.gz").state.unique() if s != "DVC"]
     for t, v, theirs in (("India, peak", m[39], 1.80), ("5 regions, peak, median", np.median(m[REGIONS]), 3.17), ("22 states, peak, median", np.median([m[C.names.index(s)] for s in st]), 4.22)):
         rows.append(dict(project="Grid-Sentinel", target=t, horizon=2, period="20 Jan 2024 to 21 Dec 2026", input="archived weather forecasts", theirs=theirs, ours=v, level="L2", days=int(on.sum())))
+    # projects found on 2 January 2027. Gridalytics makes its forecast in the evening before and uses the weather forecast of that evening; ours in the evening: explore.py evening
+    g = pd.read_csv(core.DATA / "source/open_projects_peak_2026.csv", index_col=0)
+    P = K.combination("peak", "L2")
+    z = np.load(core.RESULTS / "forecasts/evening_h2.npz")
+    late = np.full_like(P, np.nan); late[:, :, 1] = z["peak"]
+
+    def at(F, P, series, h, a, b):
+        on = (F.date[:, h - 1] >= np.datetime64(a)) & (F.date[:, h - 1] <= np.datetime64(b))
+        return np.nanmean(F.pct(P)[on][:, [C.names.index(s) for s in series], h - 1], 0), int(on.sum())
+    s32, s13 = [list(g.index[g[c].notna()]) for c in g.columns]
+    day = lambda a, b: f"{pd.Timestamp(a).day} {pd.Timestamp(a):%b} to {pd.Timestamp(b).day} {pd.Timestamp(b):%b %Y}"
+    a, b = "2026-01-03", "2026-12-24"
+    for h, theirs in ((2, 3.74), (3, 4.09), (5, 4.63), (8, 5.21)):
+        e, n = at(F, P, s32, h, a, b)
+        rows.append(dict(project="Gridalytics", target="32 states, peak, mean", horizon=h, period=day(a, b), input="weather forecast of the evening before", theirs=theirs, ours=e.mean(), level="L2", days=n))
+    e, n = at(F, late, s32, 2, a, b)
+    rows.append(dict(project="Gridalytics", target="32 states, peak, mean", horizon=2, period=day(a, b), input="weather forecast of the evening before", theirs=3.74, ours=e.mean(), level="L2, evening", days=n))
+    c, d = "2026-01-01", "2026-12-22"
+    x, m = at(F, P, s13, 2, c, d)
+    rows.append(dict(project="musunuruchetan", target="13 states, peak, mean", horizon=2, period=day(c, d), input="archived weather forecasts", theirs=3.80, ours=x.mean(), level="L2", days=m))
+    t = g.assign(ours_32=pd.Series(at(F, P, s32, 2, a, b)[0], s32), evening_32=pd.Series(e, s32), ours_13=pd.Series(x, s13), evening_13=pd.Series(at(F, late, s13, 2, c, d)[0], s13))
+    write(t, "peak_projects")
+    q = pd.read_csv(OUT / "s_quarter_daily.csv", index_col=0, parse_dates=True).loc["2026-01-02":"2026-12-24", "system"].dropna()
+    rows.append(dict(project="Gridalytics", target="India, hours of the day", horizon=2, period="2 Jan to 24 Dec 2026", input="weather forecast of the evening before", theirs=2.46, ours=q.mean(), level="L2, quarter hours", days=len(q)))
+    C, F = frame("energy")
+    E = K.combination("energy", "L2")
+    for (Fx, Px, tag, theirs) in ((F, E, "India, energy", 2.0), (frame("peak")[1], P, "India, peak", 3.7)):
+        e, n = at(Fx, Px, ["India"], 3, "2026-08-09", "2026-11-06")
+        rows.append(dict(project="Soham286", target=tag, horizon=3, period="9 Aug to 6 Nov 2026", input="archived weather forecasts", theirs=theirs, ours=e[0], level="L2", days=n))
     write(pd.DataFrame(rows), "published", False)
 
 

@@ -11,7 +11,9 @@ python explore.py preliminary    ridge with one-day-ahead forecasts in place of 
 python explore.py choose         settings of a transformer, chosen on 2021-22 like all other settings: table x_transformer_settings
 python explore.py transformer    this transformer in place of the recurrent network, all half-years: table x_transformer
 python explore.py together       all additions in one system, step by step (needs level3.py ridge, gbm, fm and explore.py gru): table x_together
+python explore.py together_peak  the same additions for the daily peak (needs level3.py ridge peak, gbm peak, fm_here MODEL peak and explore.py gru peak): table x_together_peak
 python explore.py target         share of days with an error below 2 % for main system and all additions: table x_target
+python explore.py evening        the day-ahead forecast made in the evening before the target day, with a temperature forecast that is one day newer: table x_evening
 python explore.py analyse        tables x_weather_models, x_trained_on_forecasts, x_fourth_member, x_ranges_by_season
 """
 import json
@@ -69,8 +71,8 @@ def weather():
     print(d.round(3).to_string())
 
 
-def contexts():
-    return {k: context.Context("energy", weather_file=f"weather_{'mean' if k == 'gfs' else k}.npz") for k in ("gfs", "ecmwf", "both")}
+def contexts(target="energy"):
+    return {k: context.Context(target, weather_file=f"weather_{'mean' if k == 'gfs' else k}.npz") for k in ("gfs", "ecmwf", "both")}
 
 
 def shifts():
@@ -143,13 +145,16 @@ def gbmfc():
     _quarters(C, R.origins(C), R.FIRST, train, {"gbm-trainfc": lambda h: C.temps("forecast", h)}, "trained on forecasts")
 
 
-def gru():
+def gru(target="energy"):
     """Same seeds and same training as in the main run, so the networks are the same; only the temperature forecast of the target days changes."""
-    Cs = contexts()
+    Cs = contexts(target)
     C = Cs["gfs"]
     org = R.origins(C)
     Q = R.gru(C, "L2", org, start=FROM, others={"both": Cs["both"]})
-    main = np.load(core.RESULTS / "pred/energy_gru_L2.npz")["P"]
+    main = core.RESULTS / f"pred/{target}_gru_L2.npz"
+    if not main.exists():
+        return
+    main = np.load(main)["P"]
     new = Q["forecast"][..., 4]
     on = np.isfinite(new)
     print("largest difference to the main run with the GFS forecast:", float(np.abs(new - main)[on].max()))
@@ -500,6 +505,35 @@ def together():
     put(rows, "x_together_ranges")
 
 
+def together_peak():
+    """All additions for the daily peak: both weather models together with rain, humidity and sunshine, then the recurrent network. Equal weights, no tuning; same days and areas as for the energy."""
+    import analysis as A
+    import combine as K
+    import new_model_tables as N
+    import secondary as S
+    C, F = S.frame("peak")
+    org = R.origins(C)
+    f = {k: np.load(core.DATA / f"weather_{k}.npz")["fc"] for k in ("mean", "ecmwf")}
+    big = [C.names.index(a) for a, on in zip(np.load(core.DATA / "weather_mean.npz")["areas"], (np.abs(f["mean"] - f["ecmwf"]) > 1e-6).any((0, 1))) if on]
+    L = A.Frame(C, org, first="2024-07-15")
+    load = lambda m, l: K.load("peak", m, l)
+    P = {STEPS[0]: N.load("peak", "combination"), "+ second weather model, rain, humidity, sunshine": (load("ridge", "L3both") + load("gbm", "L3both") + K.fm("peak", "L3both")) / 3}
+    P[STEPS[3]] = (3 * P["+ second weather model, rain, humidity, sunshine"] + load("gru-both", "L2")) / 4
+    rows = []
+    for h in (1, 2, 3, 5, 7, 10, 14):
+        for s, name in ((big, "23 large areas"), (S.AREAS, "34 areas"), (S.INDIA, "India")):
+            for k, p in P.items():
+                r = dict(horizon=h, series=name, system=k, days=int(np.isfinite(L.scaled(p)[:, 39, h - 1]).sum()), MASE=np.nanmean(L.scaled(p)[:, s, h - 1]), MAPE=np.nanmean(L.pct(p)[:, s, h - 1]))
+                if k != STEPS[0]:
+                    r["change"], r["low"], r["high"] = A.rel_ci(L, p, P[STEPS[0]], h, series=s, draws=2000)
+                rows.append(r)
+    put(rows, "x_together_peak")
+    z = P[STEPS[3]]
+    ref = np.nanmean(z, axis=2)
+    step = np.where(np.isfinite(z), np.round((z - ref[:, :, None]) / 1e-4), -32768).astype(np.int16)
+    np.savez_compressed(core.RESULTS / "forecasts/peak_additions_L3.npz", origin=C.idx[org].values.astype("datetime64[D]"), series=np.array(C.names), ref=ref, step=step)
+
+
 def target():
     """The regulator's 2 % for the day-ahead forecast: main system and all additions in the 23 large areas and India, target days from 15 July 2024."""
     import analysis as A
@@ -517,5 +551,57 @@ def target():
     put(rows, "x_target")
 
 
+def evening(h=2):
+    """The day-ahead forecast made in the evening before the target day and not in the morning. The last known demand is the same, because the report of a day comes the next morning. The temperature forecast for the target
+    day is one day newer, and the temperature of the running day is known. Only the temperature inputs of horizon 2 change; no model is trained in another way. This is what the daily job does."""
+    import analysis as A
+    import combine as K
+    import gbm as G
+    import new_model_tables as N
+    import secondary as S
+    from primary import operator_error
+    rows, out = [], {}
+    for target in ("energy", "peak"):
+        C = context.Context(target); org = R.origins(C); F = A.Frame(C, org)
+        eff = R.make_effects(C, "L2")
+        late, early = C.hinges("forecast", h - 1), C.hinges("forecast", h)
+        move = np.full((len(org), len(C.names)), np.nan)                                       # ridge and foundation models: the effect of the temperature of the target day
+        for i in range(0, len(org), R.EVERY):
+            T, b = org[i:i + R.EVERY] + h, eff.fit(org[i])
+            for j, s in enumerate(C.names):
+                move[i:i + len(T), j] = (late[s][T] - early[s][T]) @ b[s][eff.nf + eff.np_:]
+        g = {k: np.full((len(org), len(C.names)), np.nan) for k in (h, h - 1)}                       # LightGBM: the model of the main run for this horizon reads the newer temperatures
+        free = R.lockdown_mask(C.idx)
+        allo = np.array([i for i in range(40, C.n - 1) if free[i]])
+        pos = np.full(C.n, -1); pos[org] = np.arange(len(org))
+        q = list(pd.date_range(R.FIRST, "2027-01-01", freq="QS"))
+        for a, b in zip(q, q[1:]):
+            u = C.idx.get_indexer([a])[0] - 1
+            oo = org[(org > u) & (C.idx[org] < b)]
+            m, cols = G.fit(G.table(C.ly, C.pooled, C.typed, lambda k: C.temps("perfect"), None, allo[allo + h <= u], [h], C.names, True, None, 1.0, ("fest", "temp")), rounds=500)
+            for k in g:
+                te = G.table(C.ly, C.pooled, C.typed, lambda _: C.temps("forecast", k), None, oo, [h], C.names, False, use=("fest", "temp"))
+                g[k][pos[te["_o"].to_numpy()], te["_j"].to_numpy()] = m.predict(te[cols].to_numpy(np.float32), num_threads=G.PARAMS["num_threads"]) + te["_L"].to_numpy()
+            print(target, a.date(), flush=True)
+        old = {k: N.load(target, k) for k in ("ridge", "gbm", "combination")}
+        fm = 3 * old["combination"] - old["ridge"] - old["gbm"]
+        print(target, "LightGBM against the main run, largest difference:", float(np.nanmax(np.abs(g[h] - old["gbm"][:, :, h - 1]))))
+        P = {"ridge": (old["ridge"], move), "LightGBM": (old["gbm"], g[h - 1] - g[h]), "FM": (fm, move), "combination": (old["combination"], (2 * move + g[h - 1] - g[h]) / 3)}
+        for k, (p, d) in P.items():
+            new = np.full_like(p, np.nan); new[:, :, h - 1] = p[:, :, h - 1] + d
+            for s, tag in ((S.AREAS, "34 areas"), (S.INDIA, "India")):
+                c = A.rel_ci(F, new, p, h, series=s, draws=2000)
+                rows.append(dict(target=target, model=k, series=tag, MASE_morning=np.nanmean(F.scaled(p)[:, s, h - 1]), MASE_evening=np.nanmean(F.scaled(new)[:, s, h - 1]), MAPE_morning=np.nanmean(F.pct(p)[:, s, h - 1]),
+                                 MAPE_evening=np.nanmean(F.pct(new)[:, s, h - 1]), change=c[0], low=c[1], high=c[2]))
+            if k == "combination":
+                out[target] = new[:, :, h - 1].astype(np.float32)
+                if target == "energy":
+                    op = operator_error(F); e, f = F.pct(new)[:, 39, h - 1], F.pct(p)[:, 39, h - 1]
+                    ok = np.isfinite(op) & np.isfinite(e)
+                    rows.append(dict(target=target, model="operator, same days", series="India", MAPE_morning=f[ok].mean(), MAPE_evening=e[ok].mean(), operator=op[ok].mean(), days=int(ok.sum())))
+    np.savez_compressed(core.RESULTS / "forecasts/evening_h2.npz", origin=C.idx[org].values.astype("datetime64[D]"), series=np.array(C.names), **out)
+    put(rows, "x_evening")
+
+
 if __name__ == "__main__":
-    {"target": target, "weather": weather, "shifts": shifts, "gbm": gbm, "gbmfc": gbmfc, "gru": gru, "choose": choose, "transformer": transformer, "transformer_table": transformer_table, "places": places, "preliminary": preliminary, "together": together, "analyse": analyse}[sys.argv[1]](*sys.argv[2:])
+    {"target": target, "evening": evening, "together_peak": together_peak, "weather": weather, "shifts": shifts, "gbm": gbm, "gbmfc": gbmfc, "gru": gru, "choose": choose, "transformer": transformer, "transformer_table": transformer_table, "places": places, "preliminary": preliminary, "together": together, "analyse": analyse}[sys.argv[1]](*sys.argv[2:])

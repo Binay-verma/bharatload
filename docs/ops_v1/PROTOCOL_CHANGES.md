@@ -148,3 +148,9 @@
 - 2 January 2027, 09:15 IST. Second repair of the start of the daily job. In the eight hours since the first one (01:22 IST) GitHub started only one of 16 planned runs (06:39 IST), while the three planned times of December had each given one start a
   day. GitHub seems to start every line of a schedule only once in several hours. The schedule now also has one line for every hour of the day, and a run that finds the report of the day before still missing between 11:30 and 23:40 IST looks for it
   again every ten minutes, for 50 minutes at most. `daily.py`, the models and all settings are unchanged, and no forecast of the test was missing because of this.
+- 2 January 2027, 10:10 IST. Results of the newer foundation models for the energy (`n_*.csv`). Day-ahead scaled error over the areas against the three members on the same days: Toto 2.0 with 313 million weights +0.5 to +1.0 %, TiRex-2 +0.6 to
+  +1.1 %, t0-gamma -0.2 to +0.4 %, Timestral-209M -0.8 to -0.3 %. In place of the mean of the three members they change the day-ahead error of BharatLoad by +0.24 (Toto 2.0, 313 million), +0.32, +0.05 and -0.09 %, as fourth member by +0.01,
+  +0.02, -0.03 and -0.05 %. Only the last change is significant after Holm's correction (p = 0.001), and it is too small to matter. All new models and the members together: +0.12 %. BharatLoad and the registered test stay as they are.
+- 2 January 2027, 10:56 IST. Result of all additions for the daily peak (`x_together_peak.csv`), target days from 15 July 2024: with both weather models, rain, humidity and sunshine the day-ahead error of the large areas changes by -5.7 %, with the
+  recurrent network as fourth member by -7.0 % (95 % interval -8.0 to -6.1); India -7.0 %. The two small sizes of Toto 2.0 for the peak are also above the members. Toto 2.0 with one billion weights is computed now for the energy, from every
+  fourth origin, as planned at 01:21 IST.

@@ -384,17 +384,19 @@ def fig10_operator():
 def fig12_live():
     f = sorted((core.DATA / "live").glob("live_forecast_*.csv"))[-1]
     d = pd.read_csv(f, parse_dates=["origin", "target_date"]); E = pd.read_csv(core.DATA / "energy_GWh.csv", index_col=0, parse_dates=True); P = pd.read_csv(core.DATA / "peak_MW.csv", index_col=0, parse_dates=True)
+    later = {q: pd.read_csv(core.ROOT / f"data/ops_v1_daily/new_{q}_input.csv", index_col=0, parse_dates=True).loc[:"2026-12-31"] for q in ("energy", "peak")}       # the days before the registered test
     fig, axs = plt.subplots(2, 3, figsize=(7.0, 4.0), layout="constrained"); t0 = d.origin.iloc[0]
     import matplotlib.dates as md
     for ax, (a, q), l in zip(axs.flat, [("India", "energy"), ("India", "peak"), ("Maharashtra", "energy"), ("UP", "energy"), ("Tamil Nadu", "energy"), ("Delhi", "energy")], "abcdef"):
         s = (E if q == "energy" else P)[a].loc[t0 - pd.Timedelta(days=27):t0]; k = 1000 if q == "peak" else 1
         g = d[(d.area == a) & (d.quantity == q)]
         ax.fill_between(g.target_date, g.low10 / k, g.high90 / k, color="#9CC3E0", alpha=.8, lw=0); ax.plot(g.target_date, g.forecast / k, color=BLUE, lw=1.4, marker="o", ms=2.2); ax.plot(s.index, s / k, color=INK, lw=1.0, marker="o", ms=1.8)
+        n = later[q][a] / k; ax.plot(n.index, n, color=INK, lw=.8, ls=":", marker="o", ms=3.4, mfc="white", mew=.9, zorder=5)
         ax.set_title(f"{SHORT.get(a, a)}, {'peak demand (GW)' if q == 'peak' else 'energy (GWh)'}"); ax.xaxis.set_major_locator(md.DayLocator(bymonthday=(1, 15))); ax.xaxis.set_major_formatter(md.DateFormatter("%d %b"))
         ax.grid(axis="y", color=LIGHT, lw=.5); ax.set_axisbelow(True); letter(ax, l, -.2)
     from matplotlib.lines import Line2D
-    fig.legend(handles=[Line2D([], [], color=INK, marker="o", ms=3, lw=1, label="published"), Line2D([], [], color=BLUE, marker="o", ms=3, lw=1.4, label="forecast"), Rectangle((0, 0), 1, 1, fc="#9CC3E0", label="80 % range")],
-               loc="outside lower center", ncols=3)
+    fig.legend(handles=[Line2D([], [], color=INK, marker="o", ms=3, lw=1, label="published before the forecast"), Line2D([], [], color=INK, marker="o", ms=3.6, lw=.8, ls=":", mfc="white", mew=.9, label="published later"), Line2D([], [], color=BLUE, marker="o", ms=3, lw=1.4, label="forecast"), Rectangle((0, 0), 1, 1, fc="#9CC3E0", label="80 % range")],
+               loc="outside lower center", ncols=4)
     return fig
 
 

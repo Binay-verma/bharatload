@@ -1,12 +1,14 @@
 """Tables of the test of newer foundation models (more_models.py). The comparisons were fixed in PROTOCOL_CHANGES.md on 2 January 2027, before any result.
 
-python new_model_tables.py     -> results/ops_v1/tables/n_single.csv, n_changes.csv, n_periods.csv, n_subset.csv, n_deciles.csv
+python new_model_tables.py     -> results/ops_v1/tables/n_single.csv (every model alone), n_changes.csv (in the system), n_pairs.csv (against every member),
+                                  n_periods.csv (before and after the last training day of the members), n_subset.csv (Toto 2.0 with one billion weights, every fourth origin; change: against this model, for the two changed systems against BharatLoad)
 Forecasts of the newer models come from results/ops_v1/pred or, where that folder is empty, from the small copies in results/ops_v1/forecasts.
 """
 import numpy as np
 import pandas as pd
 
 import analysis as A
+import combine as K
 import context
 import core
 import run_local as R
@@ -19,13 +21,7 @@ HS = (1, 2, 3, 5, 7, 10, 14)
 
 
 def load(target, model, level="L2"):
-    f = R.OUT / f"{target}_{model}_{level}.npz"
-    if f.exists():
-        with np.load(f) as z:
-            return z["P"].astype(float)
-    with np.load(core.RESULTS / f"forecasts/{target}_{model}_{level}.npz") as z:
-        s = z["step"].astype(float)
-        return np.where(s == -32768, np.nan, z["ref"][:, :, None].astype(float) + s * 1e-4)
+    return K.combination(target, level) if model == "combination" else K.load(target, model, level)
 
 
 def have(target, models):
@@ -57,7 +53,7 @@ def main():
     single, changes, periods, subset, deciles = [], [], [], [], []
     for target in ("energy", "peak"):
         C = context.Context(target); F = A.Frame(C, R.origins(C))
-        old, new = have(target, OLD), {k: v for k, v in have(target, NEW).items() if np.isfinite(v[:, 0, 0]).all()}
+        old, new = have(target, OLD), have(target, NEW)                                        # some of the newer models forecast only from every second origin: every number below uses common days
         ridge, gbm, system = load(target, "ridge"), load(target, "gbm"), load(target, "combination")
         fm = np.mean(list(old.values()), axis=0)
         # 1. every model alone
@@ -69,7 +65,9 @@ def main():
             for k, p in alone.items():
                 e, q = F.scaled(p)[:, s], F.pct(p)[:, s]
                 m = [np.nanmean(e[:, :, h - 1]) for h in R.HS]
-                single.append(dict(target=target, series=tag, model=k, **{f"MASE h{h}": m[h - 1] for h in HS}, **{"MASE mean": np.mean(m)}, **{f"MAPE h{h}": np.nanmean(q[:, :, h - 1]) for h in HS}))
+                same = np.where(np.isfinite(e), F.scaled(system)[:, s], np.nan)                    # BharatLoad on the days of this model
+                single.append(dict(target=target, series=tag, model=k, days=int(np.isfinite(e[:, :, 1]).any(1).sum()), **{f"MASE h{h}": m[h - 1] for h in HS}, **{"MASE mean": np.mean(m)}, **{f"MAPE h{h}": np.nanmean(q[:, :, h - 1]) for h in HS},
+                                   **{f"system h{h}": np.nanmean(same[:, :, h - 1]) for h in HS}))
         # 2. to 4. in the system: in place of the mean of the three members, as fourth member of it, all together
         variants = {}
         for k, p in new.items():
@@ -101,7 +99,7 @@ def main():
                 cut = np.datetime64(CLEAN.get(m, "2025-01-16"))
                 late = F.date >= cut
                 for h in (2, 7):
-                    for tag, on in (("before", ~late), ("after", late)):
+                    for tag, on in (("before", ~late), ("after", late), ("all", np.ones_like(late))):
                         c, lo, hi = A.rel_ci(F, p, new["toto2_313m"], h, mask=on, draws=2000)
                         periods.append(dict(model=m, against="toto2_313m", horizon=h, period=tag, first_clean_day=str(cut), days=int((on[:, h - 1] & F.test[:, h - 1]).sum()), change=c, low=lo, high=hi))
                     for y in (2023, 2024, 2025, 2026):
@@ -115,8 +113,9 @@ def main():
             on = np.repeat(np.isfinite(p[:, 0, 0])[:, None], core.H, 1)
             for s, tag in SERIES:
                 for h in HS:
-                    for k, q in {"toto2_1b": p, **new, **old, "fm": fm}.items():
-                        deciles.append(dict(target=target, series=tag, horizon=h, model=k, days=int((on[:, h - 1] & F.test[:, h - 1]).sum()), MASE=np.nanmean(np.where(on[:, h - 1][:, None], F.scaled(q)[:, s, h - 1], np.nan)), MAPE=np.nanmean(np.where(on[:, h - 1][:, None], F.pct(q)[:, s, h - 1], np.nan))))
+                    for k, q in {"toto2_1b": p, **{m: x for m, x in new.items() if m.startswith("toto")}, **old, "fm": fm, "system": system, "toto2_1b in place of FM": (ridge + gbm + p) / 3, "toto2_1b as fourth member of FM": (ridge + gbm + (3 * fm + p) / 4) / 3}.items():
+                        deciles.append(dict(target=target, series=tag, horizon=h, model=k, days=int((on[:, h - 1] & F.test[:, h - 1]).sum()), MASE=np.nanmean(np.where(on[:, h - 1][:, None], F.scaled(q)[:, s, h - 1], np.nan)), MAPE=np.nanmean(np.where(on[:, h - 1][:, None], F.pct(q)[:, s, h - 1], np.nan)),
+                                            **dict(zip(("change", "low", "high"), A.rel_ci(F, q, system if k.endswith("FM") else p, h, series=s, mask=on, draws=2000)))))
     put(single, "single"); put(changes, "changes"); put(subset, "pairs")
     if periods:
         put(periods, "periods")

@@ -59,5 +59,10 @@
   "what": "Energy supplied (million kWh) to every state and region in the financial years 2022-23, 2023-24, 2024-25 and from April 2025 to February 2026; names as in this study; read on 2 January 2027",
   "from": "Ministry of Power, press release of 30 March 2026, Table 2, https://pib.gov.in/PressReleasePage.aspx?PRID=2246901",
   "licence": "Government of India press release; facts quoted with the source"
+ },
+ "open_projects_peak_2026.csv": {
+  "what": "Mean absolute percentage error of the daily peak of the next day by state, as reported by two open projects: Gridalytics (32 states, 3 January to 24 December 2026, forecasts made in the evening before, docs/state_models.md) and india-power-forecast (13 states, 1 January to 22 December 2026, weather forecasts issued two days ahead, data/backtest.json); read on 2 January 2027",
+  "from": "https://github.com/rupeshbharambe24/Gridalytics (last commit 27 December 2026) and https://github.com/musunuruchetan/india-power-forecast (last commit a3dedb9, 23 December 2026)",
+  "licence": "MIT (both); facts quoted with the source"
  }
 }

@@ -2,7 +2,7 @@
 
 python more_models.py inputs                   the adjusted histories of level L2 and the effects of the target days, for both targets
 python more_models.py run MODEL TARGET [STEP]  all series from every STEP-th origin (default 1) -> results/ops_v1/pred/{target}_{model}_L2.npz
-python more_models.py compare                  tables -> results/ops_v1/secondary/newmodels_*.csv
+new_model_tables.py makes the tables.
 
 Every model reads the last 730 days of the adjusted log demand, like the three models of the system, and is used as released: no training, one pass per window,
 no averaging with the mirrored series and no clipping at zero (log demand of a small area can be negative). Weights: folder FM_MODELS.

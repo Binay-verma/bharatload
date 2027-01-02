@@ -6,6 +6,7 @@ python level3.py ridge    ridge model            python level3.py gbm    LightGB
 python level3.py fm GPU_OUTPUT_FOLDER            foundation models (their series without the L3 effects come from the GPU run)
 python level3.py analyse                         table s_l3.csv: L3 against L2, all year and from June to September
 Forecast files: results/ops_v1/pred/energy_{ridge,gbm,chronos2,timesfm3,chronos3s}_{L3,L3star}.npz
+The same for the daily peak (added later, only L3both): python level3.py ridge peak, gbm peak, fm_here MODEL peak (the foundation models on this computer and not on a GPU)
 L3both (exploratory): L3 whose temperature forecast is the mean of the GFS and the ECMWF forecast (explore.py weather)
 """
 import json
@@ -130,9 +131,13 @@ def forecasts(C):
 SUFFIX = {"forecast": "L3", "perfect": "L3star", "both": "L3both"}
 
 
-def two_contexts():
+def two_contexts(target="energy"):
     """The usual context, and one in which the temperature forecast is the mean of two weather models."""
-    return context.Context("energy"), context.Context("energy", weather_file="weather_both.npz")
+    return context.Context(target), context.Context(target, weather_file="weather_both.npz")
+
+
+def suffixes(target):
+    return SUFFIX if target == "energy" else {"both": "L3both"}
 
 
 def features(C, mode, h, fc, Cb=None):
@@ -154,16 +159,16 @@ def full(P, org, sel, C):
     return out
 
 
-def ridge():
+def ridge(target="energy"):
     import two_stage
-    C, Cb = two_contexts()
+    C, Cb = two_contexts(target)
     fc, eff, org = forecasts(C), make_effects(C), R.origins(C)
     first = int(np.flatnonzero(C.idx[org] >= FIRST)[0]) // R.EVERY * R.EVERY          # same blocks as in the main run
     sel = np.arange(first, len(org))
-    for m in SUFFIX:
+    for m in suffixes(target):
         w = {h: features(C, m, h, fc, Cb) for h in R.HS}
         P = two_stage.run(C.ly, eff, None, w, C.typed, C.pooled, org[sel], R.HS, every=R.EVERY, **R.RIDGE)
-        R.save(f"energy_ridge_{SUFFIX[m]}", C, org, full(P, org, sel, C))
+        R.save(f"{target}_ridge_{SUFFIX[m]}", C, org, full(P, org, sel, C))
 
 
 def plain(C, mode, h, fc):
@@ -190,14 +195,14 @@ def plain(C, mode, h, fc):
     return out
 
 
-def gbm(keep=.35, rounds=500):
+def gbm(target="energy", keep=.35, rounds=500):
     import gbm as G
-    C, Cb = two_contexts()
+    C, Cb = two_contexts(target)
     fc, org = forecasts(C), R.origins(C)
     kind = lambda mode: "forecast" if mode == "both" else mode
     G_table = lambda mode, o, hs, target, rng=None, kp=1.0: pd.concat([G.table(C.ly, C.pooled, C.typed, lambda h: (Cb if mode == "both" else C).temps(kind(mode), h), lambda h: plain(C, kind(mode), h, fc), o[h] if isinstance(o, dict) else o, [h], C.names,
                                                                               target, rng, kp, ("fest", "temp", "wx")) for h in hs], ignore_index=True)
-    P = {m: np.full((len(org), len(C.names), core.H), np.nan) for m in SUFFIX}
+    P = {m: np.full((len(org), len(C.names), core.H), np.nan) for m in suffixes(target)}
     free = R.lockdown_mask(C.idx)
     allo = np.array([i for i in range(40, C.n - 1) if free[i]])
     rng = np.random.default_rng(1)
@@ -207,7 +212,7 @@ def gbm(keep=.35, rounds=500):
         u = C.idx.get_indexer([a])[0] - 1
         oo = org[(org > u) & (C.idx[org] < b)]
         t0 = time.time()
-        part = Path(os.environ["KEEP_PARTS"]) / f"l3gbm_{a.date()}.npz" if "KEEP_PARTS" in os.environ else None
+        part = Path(os.environ["KEEP_PARTS"]) / f"l3gbm{'' if target == 'energy' else '_' + target}_{a.date()}.npz" if "KEEP_PARTS" in os.environ else None
         if part and part.exists():                          # quarter finished before an interruption, with the state of the random numbers after it
             z = np.load(part)
             for mode in P:
@@ -226,7 +231,7 @@ def gbm(keep=.35, rounds=500):
             np.savez(part, state=json.dumps(rng.bit_generator.state), **{mode: P[mode][pos[oo]] for mode in P})
         print("L3", a.date(), round(time.time() - t0), "s", flush=True)
     for mode, p in P.items():
-        R.save(f"energy_gbm_{SUFFIX[mode]}", C, org, p)
+        R.save(f"{target}_gbm_{SUFFIX[mode]}", C, org, p)
 
 
 def fm(folder):
@@ -248,6 +253,36 @@ def fm(folder):
         M, _ = unpack_forecast(dict(np.load(f)))
         for m, e in E.items():
             R.save(f"energy_{name}_{SUFFIX[m]}", C, org, np.where(late[:, None, None], M + e, np.nan))
+
+
+def fm_here(name, target="peak", per=8):
+    """One of the three foundation models on this computer: reads the series without the L3 effects from every origin since FIRST (or the date in FM_FIRST); then the effects of the target days are put back."""
+    import fm as Z
+    import make_fm_inputs as M
+    from fm_effects import target_effects
+    C, Cb = two_contexts(target)
+    fc, org = forecasts(C), R.origins(C)
+    X = M.adjusted(C, org, "L3")
+    E = target_effects(C, org, "L3", eff=make_effects(C), weather=lambda mode, h: features(C, mode, h, fc, Cb), modes=list(suffixes(target)))
+    root = Path(os.environ.get("FM_MODELS", core.ROOT / "models")) / {"chronos2": "chronos-2", "timesfm3": "timesfm-3.0-pytorch", "chronos3s": "chronos-3-small"}[name]
+    m = {"chronos2": lambda: Z.Chronos2(str(root)), "chronos3s": lambda: Z.Chronos3(str(root), "chronos3s"), "timesfm3": lambda: Z.TimesFM3(str(root), batch=40 * per)}[name]()
+    sel, med, t0 = np.flatnonzero(C.idx[org] >= pd.Timestamp(os.environ.get("FM_FIRST", FIRST))), np.full((len(org), len(C.names), core.H), np.nan), time.time()
+    part = Path(os.environ["KEEP_PARTS"]) / f"l3fm_{target}_{name}.npz" if "KEEP_PARTS" in os.environ else None
+    if part and part.exists():
+        med = np.load(part)["med"]
+    todo = [i for i in sel if not np.isfinite(med[i, 0, 0])]
+    for a in range(0, len(todo), per):
+        ii = todo[a:a + per]
+        H = [X[i // R.EVERY, i % R.EVERY:i % R.EVERY + M.CTX, j] for i in ii for j in range(len(C.names))]
+        med[ii] = m(H, batch=40 * per)[:, :, 4].reshape(len(ii), len(C.names), core.H)
+        if a // per % 20 == 19:
+            print(name, target, a + per, "of", len(todo), round((time.time() - t0) / 60), "min", flush=True)
+            if part:
+                np.savez(part, med=med)
+    if part:
+        np.savez(part, med=med)
+    for k, e in E.items():
+        R.save(f"{target}_{name}_{SUFFIX[k]}", C, org, med + e)
 
 
 def analyse():

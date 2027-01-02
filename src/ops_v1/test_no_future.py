@@ -135,11 +135,35 @@ def quarter_hours():
         assert abs(a / b - 1) < 1e-12, ("mean demand", day, a, b)
 
 
+def festival_part():
+    """festival_check.py: separate weights for the festivals, and LightGBM trained on the demand without the festival effects."""
+    import festival_check as V
+    import gbm as G
+    C = V.Checked("energy")
+    by, _ = V.flags_by_area(C.long)
+    for d in ORIGINS:
+        t, out = C.pos(d), []
+        D = spoiled(C, t)
+        D.flags = core.aggregate(by, D.w, D.long)
+        for X in (C, D):
+            eff = V.effects(X, bayes=2.0)
+            r = V.ridge(X, np.array([t]), eff, hs=[1, 2, 7, 14])
+            beta, nf = eff.fit(t), X.flags["India"].shape[1]
+            fx = np.stack([X.flags[s] @ beta[s][:nf] for s in X.names], 1)
+            ly, allo = X.ly - fx[:X.n], np.arange(t - 700, t - 14, 9)
+            m, cols = G.fit(V.tables(X, ly, X.flags, "perfect", allo, [2], True, np.random.default_rng(1), 1.0), rounds=30)
+            te = V.tables(X, ly, X.flags, "forecast", np.array([t]), [2], False)
+            out.append((r, m.predict(te[cols].to_numpy(np.float32)) + te["_L"].to_numpy() + fx[t + 2]))
+        for a, b in zip(*out):
+            assert np.isfinite(a).all() and np.allclose(a, b, rtol=0, atol=1e-9), ("festival part", d, np.abs(a - b).max())
+
+
 if __name__ == "__main__":
     lead_arithmetic(); print("lead times: ok")
     weather_correction(); print("weather correction: ok")
     rain_humidity_sunshine(); print("rain, humidity, sunshine: ok", flush=True)
     quarter_hours(); print("quarter hours: ok", flush=True)
+    festival_part(); print("festival part with separate weights: ok", flush=True)
     hs = [1, 2, 7, 14]
     for target in ("energy", "peak"):
         C = context.Context(target)

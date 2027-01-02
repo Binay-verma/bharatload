@@ -39,12 +39,23 @@ An automatic job ([daily_forecast.yml](.github/workflows/daily_forecast.yml)) re
 | `data/ops_v1/` | demand of every area from 2018 on with a log of repairs, festival calendar to 2027, temperatures and archived forecasts, `source/SOURCES.json` |
 | `src/ops_v1/` | all programs |
 | `results/ops_v1/` | all tables, the forecasts of the system and its members, the quarter hours |
-| `data/ops_v1_daily/` | the daily forecasts since 25 December 2026 |
+| `data/ops_v1_daily/` | the daily forecasts since 26 December 2026 |
 
 To check the main numbers without running any model (about one minute):
 
     pip install -r docs/ops_v1/requirements-daily.txt
     python src/ops_v1/check_numbers.py
+
+## Known errors in the festival calendar
+
+Nine dates of the calendar used in the study are one day wrong for all or nearly all areas (Muharram 2021; Eid al-Adha and Onam 2026; Makar Sankranti 2023 and 2024; Chhath 2023 to 2026),
+and 32 more for single states. They are listed in [festival_corrections.csv](data/ops_v1/festival_corrections.csv). The results of the study and the registered test use the calendar as it was.
+What the corrections and a separate weight for every festival change is in `results/ops_v1/tables/x_festival_check*.csv`: the day-ahead error falls by 4.5 % on festival days and by 0.7 % on all days.
+
+## Newer foundation models
+
+Toto 2.0 (4, 22 and 313 million weights), t0-gamma, Timestral-209M and TiRex-2 were tested afterwards on the same days and with the same input (`results/ops_v1/tables/n_*.csv`).
+None of them changes the error of BharatLoad by an amount that matters.
 
 ## Read a forecast
 

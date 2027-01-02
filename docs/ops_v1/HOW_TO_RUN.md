@@ -31,7 +31,7 @@ The results of these steps are already in the repository. Sources and licences: 
 | Foundation models: run the notebook made by `build_kaggle_notebook.py` on Kaggle with two GPUs, with `fm_inputs.npz` from `make_fm_inputs.py` as input; then `python src/ops_v1/fm_effects.py FOLDER_WITH_THE_GPU_FILES` | some hours on Kaggle |
 
 Every run writes `results/ops_v1/pred/TARGET_MODEL_LEVEL.npz` with log forecasts in the order origin, series, horizon. If the variable `KEEP_PARTS` names a folder,
-the long runs (`gru`, `explore.py gbm` and `gbmfc`, `long_history.py gbm`) store every finished part there and go on from it after an interruption.
+the long runs (`gru`, `explore.py gbm` and `gbmfc`, `long_history.py gbm`, `level3.py fm_here`, `festival_check.py fm`) store every finished part there and go on from it after an interruption.
 
 ## 3. Results
 
@@ -56,9 +56,12 @@ the long runs (`gru`, `explore.py gbm` and `gbmfc`, `long_history.py gbm`) store
 | `python src/ops_v1/live.py score ENERGY.csv PEAK.csv` | compares that forecast with values published later |
 | `python src/ops_v1/live.py week` | the forecasts for 25 to 31 December 2026 against the published values |
 | `python src/ops_v1/more_models.py inputs`, `run MODEL TARGET`, then `python src/ops_v1/new_model_tables.py` | newer foundation models on the same days (exploratory): Toto 2.0 in four sizes, t0-gamma, TiRex-2, Timestral-209M; packages `toto-models`, `tfc-t0[torch]`, `tirex-2` and https://github.com/mistralai/timestral |
+| `python src/ops_v1/festival_check.py build`, `same`, `tune`, `tune_bayes`, `tune_gbm`, then `ridge`, `gbm` (each also with the word `dates`), `fm MODEL`, `analyse` | the festival calendar checked against official lists (`festival_corrections.csv`), separate weights for the festivals, LightGBM without festival effects (exploratory). About 20 minutes for each `gbm` and two hours for each foundation model on one processor core |
+| `python src/ops_v1/explore.py evening` | the day-ahead forecast made in the evening before the target day |
+| `python src/ops_v1/explore.py gru peak`, `level3.py ridge peak`, `gbm peak`, `fm_here MODEL peak`, then `explore.py together_peak` | all additions for the daily peak |
 | `python src/ops_v1/daily.py` | loads the newest report and weather, makes a new 14-day forecast and scores all earlier ones; files in `data/ops_v1_daily`. Packages: `requirements-daily.txt`. `.github/workflows/daily_forecast.yml` runs it every day on GitHub; `daily_page.py` writes the page that GitHub shows with that folder |
 | `python src/ops_v1/prospective.py run` | the three tests on the daily forecasts for January to June 2027, rules in `PROSPECTIVE_2027.md`; `power` applies the same tests to the back-test |
-| `python src/ops_v1/pack_forecasts.py` | small copies of the main forecasts in `results/ops_v1/forecasts/`; the file says how to read them |
+| `python src/ops_v1/pack_forecasts.py`, `pack_forecasts.py later` | small copies of the main forecasts and of those added in January 2027 in `results/ops_v1/forecasts/`; the file says how to read them |
 | `OPS_FIGURES=figures python src/ops_v1/figures.py` | the figures of the paper |
 
 ## 4. Words used in the file names
@@ -68,5 +71,6 @@ the long runs (`gru`, `explore.py gbm` and `gbmfc`, `long_history.py gbm`) store
 - `L3both`: L3 with the mean temperature forecast of two weather models; `gru-both`, `gbm-both`, `shift-both`: the same temperature at level L2.
 - `ridge-typed`, `ridge-pooled`: the ridge model with only one way to code the festivals (one variable per festival, or one
   public-holiday variable). The plain `ridge` uses both.
+- `L2dates`: level L2 with the corrected festival dates; `L2fest`: also with separate weights for the festivals (and, for LightGBM, without the festival effects in the series).
 - `chronos2`, `timesfm3`, `chronos3s`, `chronos3b`, `chronos3l`: foundation models. `FM` in the tables is the mean of the first three.
 - `origin`: the last day whose demand is known. Horizon 1 is the day after it, horizon 2 the day-ahead forecast.
