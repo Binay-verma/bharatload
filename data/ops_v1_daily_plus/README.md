@@ -1,6 +1,6 @@
 # Daily forecasts of the system with all additions
 
-**Exploratory.** This page is no part of the registered test. The registered forecasts are in [ops_v1_daily](../ops_v1_daily/README.md). Here the same models also read a second weather model, rain, humidity and sunshine; a recurrent network and corrected festival dates are added (`src/ops_v1/daily_plus.py`).
+**Exploratory.** This page is no part of the registered test. The registered forecasts are in [ops_v1_daily](../ops_v1_daily/README.md). Here the same models also read a second weather model, rain, humidity and sunshine; a recurrent network and corrected festival dates are added (`src/ops_v1/daily_plus.py`). Forecasts with data up to 2 January 2027 or later also use AIFS, the machine-learning weather model of the ECMWF, as third source of the temperature. On past days since August 2025 this lowered the day-ahead error for India by 7 %.
 
 Last day with known demand: 2027-01-01. Forecast made on 2027-01-02 14:46:11+05:30.
 
