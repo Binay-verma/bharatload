@@ -49,8 +49,8 @@ on:
         default: false
       least:
         description: minutes that the chain must have waited (0 only as a test)
-        type: number
-        default: 30
+        type: string
+        default: "30"
   push:
     branches: [main]
     paths:
@@ -144,7 +144,7 @@ jobs:
       - name: start the next run
         env:
           GH_TOKEN: ${{ github.token }}
-          LEAST: ${{ inputs.least || (inputs.least == 0 && '0') || '30' }}
+          LEAST: ${{ inputs.least || '30' }}
         run: |
           end=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" -q '.jobs[] | select(.name == "forecast") | .completed_at')
           waited=$(( ($(date +%s) - $(date -d "$end" +%s)) / 60 ))
