@@ -59,6 +59,22 @@ def west(folder):
     return rows
 
 
+def east(folder):
+    """Same table as in the west; the day is taken from the list of the centre and compared with the date inside the file."""
+    rows = []
+    for p in sorted((folder / "east").glob("day *.txt.gz")):
+        day, t = p.name[4:14], text(p)
+        q = re.search(r"For\s*Date\s*:?\s*(\d\d)[-./](\d\d)[-./](?:20)?(\d\d)", t)
+        if not q or f"20{q[3]}-{q[2]}-{q[1]}" != day:
+            print("other date inside, left out:", p.name, q and q[0]); continue
+        for l in t.splitlines():
+            m = re.match(r"\s*(\d{1,2})\s+\d\d:\d\d\s*-\s*\d\d:\d\d\s+(.*)", l)
+            v = [float(x.replace(",", "")) for x in re.findall(r"-?[\d,]*\.?\d+", m[2])] if m else []
+            if len(v) == 5 and abs(v[2] - v[0] - v[3]) < 2.5:
+                rows.append(("ER", day, int(m[1]), *v[:3]))
+    return rows
+
+
 def north(folder):
     import openpyxl
     rows = []

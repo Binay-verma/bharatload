@@ -1,0 +1,57 @@
+# Collects the public forecast files of the load despatch centres about once a week (docs/ops_v1/OFFICIAL_2027.md). It writes only data/ops_v1_official.
+# No comparison with the forecasts of BharatLoad is made here. To switch it off: Actions > official files > ... > Disable workflow.
+name: official files
+on:
+  workflow_run:
+    workflows: ["daily forecast"]
+    types: [completed]
+  schedule:
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/official_files.yml
+      - src/ops_v1/official_2027.py
+permissions:
+  contents: write
+concurrency:
+  group: official-files
+jobs:
+  collect:
+    if: github.repository == 'Binay-verma/bharatload'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PYTHONPATH: src/ops_v1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - name: has a week passed
+        id: look
+        run: |
+          last=$(tail -n 1 data/ops_v1_official/log.csv 2>/dev/null | cut -c1-10 || true)
+          echo "last collection: ${last:-none}"
+          if [[ -z $last || $(( ($(date +%s) - $(date -d "${last:-2026-01-01}" +%s)) / 86400 )) -ge 6 || $GITHUB_EVENT_NAME == push || $GITHUB_EVENT_NAME == workflow_dispatch ]]; then echo "go=yes" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-python@v6
+        if: steps.look.outputs.go == 'yes'
+        with:
+          python-version: "3.13"
+      - if: steps.look.outputs.go == 'yes'
+        run: pip install numpy pandas scipy requests truststore pypdf pypdfium2 pdfplumber openpyxl
+      - if: steps.look.outputs.go == 'yes'
+        run: python src/ops_v1/official_2027.py collect
+      - name: keep the result
+        if: steps.look.outputs.go == 'yes'
+        run: |
+          git config user.name "Binay Verma"
+          git config user.email "binayvermabtech24@rvu.edu.in"
+          git add data/ops_v1_official
+          if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
+          git commit -q -m "Public forecast files of the load despatch centres"
+          for k in 1 2 3 4; do
+            git pull -q --rebase origin main && git push origin HEAD:main && exit 0
+            sleep 15
+          done
+          exit 1

@@ -189,3 +189,17 @@ Result of the added sets: GFS, ECMWF and AIFS lower the day-ahead error over the
 ## 2 January 2027, 16:34 IST, festival dates of 2027 in the exploratory daily forecast
 
 The list of corrected dates ended in 2026, so `daily_plus.py` used the uncorrected dates for 2027. It now also reads `data/ops_v1/festival_corrections_2027.csv`: Uttarayan on 14 January in Gujarat and in Dadra and Nagar Haveli and Daman and Diu, and Holi on 23 March in Delhi, Uttar Pradesh, Uttarakhand, Gujarat and Maharashtra, each with its source. Other states will be added when their lists have been checked. The registered program `daily.py`, its calendar and all results of the study are unchanged.
+
+## 2 January 2027, 18:11 IST, AIFS in the system with all additions (exploratory)
+
+The author asked for AIFS as third temperature model in the exploratory live forecast (`daily_plus.py`). So far it had been tested only in BharatLoad. Before the change, the whole system with all additions is run on past days with the mean of GFS, ECMWF and AIFS in place of the mean of GFS and ECMWF. Rules, written before this test:
+
+1. Target days from 1 August 2025 to 24 December 2026, energy and daily peak, the 23 large areas and India. All members get the new temperatures: ridge and the foundation models through the effect of the temperature, LightGBM and the recurrent network through their inputs. LightGBM and the network are trained again for the periods from July 2025 on, and both temperature inputs are given to the same trained models, so that only the input differs.
+2. AIFS goes into the live forecast unless the day-ahead error of the energy or of the peak over the 23 areas is higher with it. The weights of the members stay equal.
+3. The registered forecast, its program and its test do not change. Forecasts already made stay as they are; the day of the change is written on the page of the forecasts.
+
+Program: `src/ops_v1/aifs_full.py`.
+
+## 2 January 2027, 18:53 IST, additional comparison with official forecasts for January to June 2027
+
+The newest daily note of Grid-India is still from 13 November 2026, so the first registered test (P1) may have no days. Rules for an additional comparison with the forecasts that the load despatch centres of the regions and Grid-India (coming week) still publish were written today, before the first target day (4 January 2027): `OFFICIAL_2027.md`, program `src/ops_v1/official_2027.py`. The registered test and its files do not change. The public files of the centres are collected from now on by a job of their own (`official_files.yml`), which writes only to `data/ops_v1_official`.

@@ -1,9 +1,10 @@
 """Loads public data for the demand study. Run it on a computer in India:   python download_official.py
 
-1. Official forecasts and forecast errors: Grid-India (week ahead, whole country), southern, western and northern load despatch centres
-2. Archived temperature forecasts of four more weather models for 23 places (Open-Meteo, free service for non-commercial use)
+1. Official forecasts and forecast errors: Grid-India (week ahead, whole country), southern, western, northern and eastern load despatch centres
+2. Forecast errors of single states: annexures of the southern and minutes of the western regional power committee
+3. Archived temperature forecasts of four more weather models for 23 places (Open-Meteo, free service for non-commercial use)
 
-python download_official.py west      loads only one part (west, south, north, weather), also while another run is going on in a second window
+python download_official.py east states      loads only the parts that are named (west, south, north, east, states, weather), also while another run is going on in a second window
 
 It can be stopped at any time (Ctrl+C) and started again: finished files are not loaded twice. Only public pages are read, at most
 two files at a time from each site, with a pause after each. At the end it writes send_1.zip, send_2.zip, ... into demand_downloads.
@@ -27,10 +28,10 @@ from pathlib import Path
 from urllib.parse import quote, unquote, urlencode, urljoin
 
 try:
-    import requests, pypdf, truststore
+    import requests, pypdf, pypdfium2, truststore
 except ImportError:
-    subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "requests", "pypdf", "truststore"])
-    import requests, pypdf, truststore
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "--quiet", "requests", "pypdf", "pypdfium2", "truststore"])
+    import requests, pypdf, pypdfium2, truststore
 truststore.inject_into_ssl()                                   # uses the certificates of the operating system, like the browser
 
 OUT = Path(__file__).resolve().parent / "demand_downloads"
@@ -47,8 +48,8 @@ def say(part, text):
 
 
 class Answer:
-    def __init__(self, status, content):
-        self.status_code, self.content, self.ok = status, content, 200 <= status < 400
+    def __init__(self, status, content, span=""):
+        self.status_code, self.content, self.ok, self.span = status, content, 200 <= status < 400, span
 
     @property
     def text(self):
@@ -77,32 +78,36 @@ class Site:
         self.s, self.headers, self.way = requests.Session(), {"User-Agent": self.agent}, None
         self.jar = new_file()
 
-    def python(self, url):
-        r = self.s.get(url, timeout=120, headers=self.headers)
-        return Answer(r.status_code, r.content)
+    def python(self, url, body=None, more={}):
+        r = self.s.request("POST" if body else "GET", url, timeout=180, headers=self.headers | more, json=body)
+        return Answer(r.status_code, r.content, r.headers.get("Content-Range", ""))
 
-    def curl(self, url):
-        f = new_file()
-        cmd = [CURL, "-sS", "-L", "--globoff", "--max-time", "180", "-o", f, "-w", "%{http_code}", "-b", self.jar, "-c", self.jar]
+    def curl(self, url, body=None, more={}):
+        f, g, h = new_file(), None, new_file()
+        cmd = [CURL, "-sS", "-L", "--globoff", "--max-time", "180", "-o", f, "-D", h, "-w", "%{http_code}", "-b", self.jar, "-c", self.jar]
         cmd += ["--ssl-revoke-best-effort"] if os.name == "nt" else []
-        for k, v in self.headers.items():
+        if body:
+            g = new_file(); Path(g).write_text(json.dumps(body))
+            cmd += ["--data-binary", "@" + g, "-H", "Content-Type: application/json"]
+        for k, v in (self.headers | more).items():
             cmd += ["-H", f"{k}: {v}"]
         try:
             r = subprocess.run(cmd + [url], capture_output=True, text=True)
             if r.returncode:
                 raise OSError(r.stderr.strip() or f"curl error {r.returncode}")
-            return Answer(int(r.stdout[-3:]), Path(f).read_bytes())
+            span = re.findall(r"(?im)^content-range:\s*(.+?)\s*$", Path(h).read_text("latin1"))
+            return Answer(int(r.stdout[-3:]), Path(f).read_bytes(), span[-1] if span else "")
         finally:
-            Path(f).unlink(missing_ok=True)
+            [Path(x).unlink(missing_ok=True) for x in (f, g, h) if x]
 
-    def get(self, url, tries=3):
+    def get(self, url, tries=3, body=None, more={}):
         """The answer, None if the page does not exist; an exception if no way works."""
         err = {}
         for n in range(tries):
             missing = 0
             for way in [self.way] if self.way else ["python", "curl"]:
                 try:
-                    r = getattr(self, way)(url)
+                    r = getattr(self, way)(url, body, more)
                     if r.ok:
                         self.way = way
                         return r
@@ -289,6 +294,188 @@ def north():
     return many("north", sorted(jobs.items()), "file", s)
 
 
+# ---------------------------------------------------------------- eastern centre and the errors of single states
+def east():
+    """Daily and weekly forecast errors of the eastern centre. The page asks its server for the list of files and gets a number for each."""
+    s, base, jobs = Site(), "https://erldc.in/api//", []
+    s.headers["Referer"] = "https://erldc.in/systemoperation/forecasting/dayaheadforecastingerror"
+    for kind, short in (("DayAheadForecastingError", "day"), ("WeekAheadForecastingError", "week")):
+        q = {"filterOptions": {"filterBy": "Date Range", "filterRange": ["2018-01-01T00:00:00.000Z", f"{date.today()}T23:59:59.000Z"], "filterFY": None, "filterQuarter": None, "defaultFiltering": None}, "targetTableClass": kind}
+        for p in json.loads(s.get(base + "fetchAllStandardData", body=q).text)["data"]["products"]:
+            day = date(1970, 1, 1) + timedelta(seconds=p["fileDate"] / 1000 + 19800)          # midnight in India
+            jobs.append((f"{short} {day} {p['id'][:8]} {p['fileName']}", f"{base}downloadFile/{kind}/{p['id']}"))
+    say("east", f"{len(jobs)} files in the list")
+    return many("east", sorted(jobs), "text", s)
+
+
+FORECAST = re.compile(r"(?i)forecast\w*\s*error|error\w*\s*(in|of)\s*(\w+\s*){0,3}forecast|\bMAPE\b|\bRMSE\b")
+
+
+def pages(data, name, out):
+    """Keeps only the pages of a long PDF that speak of forecast errors."""
+    d, text = pypdfium2.PdfDocument(data), {}
+    for i in range(len(d)):
+        x = d[i].get_textpage().get_text_bounded()
+        if FORECAST.search(x):
+            text[i] = x
+    if text:
+        few = pypdfium2.PdfDocument.new()
+        few.import_pages(d, list(text))
+        few.save(str(out / f"{name} pages.pdf"))
+    (out / f"{name}.txt").write_text(f"{len(d)} pages, {len(text)} with forecast errors\n" + "\n".join(f"<<page {i + 1}>>\n{x}" for i, x in text.items()), encoding="utf8")
+    return len(text)
+
+
+class Far(io.RawIOBase):
+    """A file on a server, read in pieces, so that single files can be taken out of a large archive."""
+    def __init__(self, s, url):
+        self.s, self.url, self.at = s, url, 0
+        r = s.get(url, more={"Range": "bytes=0-15"})
+        if r is None or not r.span:
+            raise RuntimeError("the site does not give parts of this file")
+        self.size = int(r.span.split("/")[-1])
+
+    def readable(self): return True
+    def seekable(self): return True
+    def tell(self): return self.at
+
+    def seek(self, n, how=0):
+        self.at = n + (0, self.at, self.size)[how]
+        return self.at
+
+    def readinto(self, room):
+        n = min(len(room), self.size - self.at)
+        if n <= 0:
+            return 0
+        b = self.s.get(self.url, more={"Range": f"bytes={self.at}-{self.at + n - 1}"}).content
+        if len(b) != n:
+            raise RuntimeError("a part of the file has the wrong length")
+        room[:n] = b; self.at += n
+        time.sleep(.2)
+        return n
+
+
+def rar_blocks(f, size):
+    """Blocks of a RAR archive: kind (main, file, end, other), name, first byte, number of bytes, True for a solid archive."""
+    f.seek(0); head = f.read(8)
+    five = head[6] == 1
+    o = 8 if five else 7
+    yield "start", "", 0, o, False
+    while o < size - 6:
+        f.seek(o); b = f.read(min(1500, size - o)); q = 4
+
+        def number():
+            nonlocal q
+            x = k = 0
+            while True:
+                c = b[q]; q += 1
+                x |= (c & 127) << k; k += 7
+                if c < 128:
+                    return x
+        if five:
+            n = number(); first = q; kind, flags = number(), number()
+            if flags & 1:
+                number()
+            data = number() if flags & 2 else 0
+            total, name, solid = first + n + data, "", False
+            if kind == 1:
+                solid = bool(number() & 4)
+            if kind == 2:
+                ff = number(); number(); number()
+                q += 4 * bool(ff & 2) + 4 * bool(ff & 4)
+                number(); number(); n = number()
+                name = b[q:q + n].decode("utf8", "replace")
+            kind = {1: "main", 2: "file", 5: "end"}.get(kind, "other")
+        else:
+            i = lambda a, k: int.from_bytes(b[a:a + k], "little")
+            kind, flags, n = b[2], i(3, 2), i(5, 2)
+            total, name, solid = n + (i(7, 4) if flags & 0x8000 or kind == 0x74 else 0), "", kind == 0x73 and bool(flags & 8)
+            if kind == 0x74:
+                q = 32 + 8 * bool(flags & 0x100)
+                name = b[q:q + i(26, 2)].split(b"\0")[0].decode("utf8", "replace")
+            kind = {0x73: "main", 0x74: "file", 0x7B: "end"}.get(kind, "other")
+        yield kind, name, o, total, solid
+        o += total
+        if kind == "end" or total < 7:
+            return
+
+
+def rar_cut(f, size, want):
+    """A small RAR archive that holds only the wanted files (bytes), or None if there are none. Works for archives that are not solid."""
+    out, names, keep = b"", [], False
+    for kind, name, a, n, solid in rar_blocks(f, size):
+        if solid:
+            raise RuntimeError("solid archive")
+        if kind == "file":
+            keep = bool(want.search(name)); names += [name] * keep
+        if kind in ("start", "main", "end") or kind == "file" and keep:
+            f.seek(a); out += f.read(n)
+    return (out, names) if names else None
+
+
+COMMITTEE = "https://srpc.gov.in/"
+SOUTH_ERRORS = """wp-content/uploads/2026/10/moma243occma.zip wp-content/uploads/2026/09/moma242occma.zip wp-content/uploads/2026/07/moma240occma.zip website/2026/meetings/occ/moma237occma.rar website/2023/meetings/occ/moma213occma.zip website/2023/meetings/occ/moma211occma.rar"""
+WEST_MINUTES = """010120271736537174610_OCCM_18_12_26_Minutes.pdf
+171220261758521563609th%20OCCM%20Minutes%20with%20annexure.pdf
+271120261847248010608_Minutes_Annexure.pdf
+141020261717055317607_OCC_Minutes_Final.pdf
+280820261806069483606th%20OCCM%20Minutes-17.08.26.pdf
+280720261757104868605%20OCCM%20Minutes%20Final.pdf
+090720261336055637604-OCC-Minutes%20final.pdf
+090720261337506831603_Minutes_Final.pdf
+150520261751301495602_OCC_Minutes.pdf
+210420261342132889601_MOM.pdf
+210420261154432986600_OCCM_Sipat.pdf
+220420261110371582599_Minutes.pdf
+2104202612424395172.598_Minutes.pdf
+210420261121251819181220251542579611597_Minutes.pdf
+210420261101545388061120251223050710596_OCC_Minutes.pdf"""
+WANT = re.compile(r"(?i)forecast|demand.*error|load.*error|errors occ")
+
+
+def states():
+    """Forecast errors of single states: annexures of the southern committee and pages of the minutes of the western committee."""
+    out, raw, failed = SEND / "states", RAW / "states", 0
+    out.mkdir(parents=True, exist_ok=True); raw.mkdir(parents=True, exist_ok=True)
+    s = Site()
+    for u in SOUTH_ERRORS.split():
+        name = u.split("/")[-1]
+        done = out / f"south {name}.done"
+        if done.exists():
+            continue
+        try:
+            f = io.BufferedReader(Far(s, COMMITTEE + u), 1 << 18)
+            size, got = f.raw.size, []
+            if u.endswith(".zip"):
+                z = zipfile.ZipFile(f)
+                for i in z.infolist():
+                    if WANT.search(i.filename) and not i.is_dir():
+                        (out / clean(f"south {name[:-4]} {i.filename.split('/')[-1]}")).write_bytes(z.read(i)); got.append(i.filename)
+            else:
+                c = rar_cut(f, size, WANT)
+                if c:
+                    (out / f"south {name[:-4]} part.rar").write_bytes(c[0]); got = c[1]
+            done.write_text("\n".join(got), encoding="utf8")
+            say("states", f"south {name}: {len(got)} files with forecast errors")
+        except Exception as e:
+            failed += 1; say("states", f"south {name}: {type(e).__name__} {e}"[:300])
+    s = Site()
+    for u in WEST_MINUTES.splitlines():
+        name = clean("west " + unquote(u.strip()).split("/")[-1][:-4])
+        if (out / f"{name}.txt").exists():
+            continue
+        try:
+            f = raw / f"{name}.pdf"
+            if not f.exists():
+                r = s.get("https://www.wrpc.gov.in/allfile/" + quote(unquote(u.strip()), safe="()&"))
+                if r is None or r.content[:4] != b"%PDF":
+                    raise RuntimeError("no PDF")
+                f.write_bytes(r.content)
+            say("states", f"{name}: {pages(f.read_bytes(), name, out)} pages with forecast errors")
+        except Exception as e:
+            failed += 1; say("states", f"{name}: {type(e).__name__} {e}"[:300])
+    return failed
+
 # ---------------------------------------------------------------- weather
 MODELS = ["icon_global", "gem_global", "jma_gsm", "ecmwf_aifs025_single"]
 
@@ -342,10 +529,10 @@ def main():
     (OUT / "problems.txt").unlink(missing_ok=True)
     weeks, errors = week_lists()
     parts = {"country week": lambda: grid_india("country week", weeks, "file"), "country week error": lambda: grid_india("country week error", errors, "text"),
-             "south": south, "west": west, "north": north, "weather": weather}
+             "south": south, "west": west, "north": north, "east": east, "states": states, "weather": weather}
     parts = {k: v for k, v in parts.items() if not sys.argv[1:] or k in sys.argv[1:]}
     result = {}
-    print("The weather files that are complete are not loaded again. Every site reports after 25 files; this can take a few minutes.", flush=True)
+    print("Files that are complete are not loaded again. Most parts report after 25 files; this can take a few minutes.", flush=True)
 
     def run(k):
         try:
@@ -362,7 +549,7 @@ def main():
         (SEND / "problems.txt").write_bytes((OUT / "problems.txt").read_bytes())
     [f.unlink() for f in OUT.glob("send_*.zip")]
     n, size, z = 0, 1e12, None
-    for f in sorted(x for x in SEND.rglob("*") if x.is_file() and x.suffix != ".part"):
+    for f in sorted(x for x in SEND.rglob("*") if x.is_file() and x.suffix != ".part" and (x.parent == SEND or x.relative_to(SEND).parts[0] in parts)):
         if size + f.stat().st_size > 20e6:
             z and z.close()
             n, size = n + 1, 0
