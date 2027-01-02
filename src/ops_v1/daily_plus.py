@@ -106,6 +106,7 @@ def folder(d):
     join(pd.read_csv(D.STUDY / "source/gs_weather_daily.csv.gz", parse_dates=["date"]), read("extra_measured.csv", parse_dates=["date"])).to_csv(d / "source/gs_weather_daily.csv.gz", index=False)
     for n in ("festival_corrections.csv", "festival_dates.csv", "festival_check_settings.json"):
         shutil.copy(D.STUDY / n, d / n)
+    pd.concat([pd.read_csv(D.STUDY / n, dtype=str) for n in ("festival_corrections.csv", "festival_corrections_2027.csv")]).to_csv(d / "festival_corrections.csv", index=False)      # dates after the study, added when the states publish their lists
     core.DATA, core.RESULTS = d, d / "results"
     explore.weather()
     L.build()

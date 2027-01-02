@@ -64,5 +64,25 @@
   "what": "Mean absolute percentage error of the daily peak of the next day by state, as reported by two open projects: Gridalytics (32 states, 3 January to 24 December 2026, forecasts made in the evening before, docs/state_models.md) and india-power-forecast (13 states, 1 January to 22 December 2026, weather forecasts issued two days ahead, data/backtest.json); read on 2 January 2027",
   "from": "https://github.com/rupeshbharambe24/Gridalytics (last commit 27 December 2026) and https://github.com/musunuruchetan/india-power-forecast (last commit a3dedb9, 23 December 2026)",
   "licence": "MIT (both); facts quoted with the source"
+ },
+ "official_regions.csv.gz": {
+  "what": "Official forecasts (day ahead and within the day) and demand in quarter hours, in MW: southern region 1 October 2023 to 9 December 2026, western region 1 January 2025 to 29 July 2026, northern region 13 May 2026 to 1 January 2027. Made by src/ops_v1/official.py build from the original files",
+  "from": "Southern Regional Load Despatch Centre, https://www.srldc.in/Daily-Reports (Forecast_Error), Western Regional Load Despatch Centre, https://reports.wrldc.in/ (Load Forecast Error), and Northern Regional Load Despatch Centre, https://nrldc.in/forecast/day-ahead-forecast; loaded on 2 January 2027 with src/ops_v1/download_official.py. In four northern files the date inside is wrong, and the date of the file name is used. 684 older northern files are no longer on the site",
+  "licence": "public files of a government company; facts quoted with the source"
+ },
+ "official_weeks.csv, official_week_curves.csv.gz": {
+  "what": "Forecasts of the demand of India for the coming week: date of the chart, published errors of energy and highest demand (%), and the 672 quarter hours read from the lines of the charts (MW). Column check: largest difference from the evening peaks printed in the chart, %",
+  "from": "Grid Controller of India, https://grid-india.in/en/operations/demand-forecast and https://grid-india.in/en/operations/demand-forecast-error-weekly; loaded on 2 January 2027 with src/ops_v1/download_official.py. 99 older files of the first page are no longer there",
+  "licence": "public files of a government company; facts quoted with the source"
+ },
+ "official_south_charts.csv": {
+  "what": "80 southern days drawn at random (seed 20270102): does the chart published for the day show the same day-ahead curve as the table written later, how many days before the target day and at what hour was the chart written",
+  "from": "https://www.srldc.in (SR_Demand_Forecast), read on 2 January 2027 in the browser of the author",
+  "licence": "public files of a government company; facts quoted with the source"
+ },
+ "weather_more_models.csv.gz": {
+  "what": "Archived forecasts of the daily mean temperature, 1 to 7 days before, of ICON, GEM, JMA (from January 2024) and ECMWF AIFS (from February 2025), for the 23 places of the ECMWF test, to 31 December 2026; days with less than 20 hourly values are empty. Made by src/ops_v1/more_weather.py pack",
+  "from": "Open-Meteo previous-runs service, loaded on 2 January 2027 with src/ops_v1/download_official.py",
+  "licence": "CC BY 4.0 (Open-Meteo.com)"
  }
 }

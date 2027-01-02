@@ -3,6 +3,8 @@
 1. Official forecasts and forecast errors: Grid-India (week ahead, whole country), southern, western and northern load despatch centres
 2. Archived temperature forecasts of four more weather models for 23 places (Open-Meteo, free service for non-commercial use)
 
+python download_official.py west      loads only one part (west, south, north, weather), also while another run is going on in a second window
+
 It can be stopped at any time (Ctrl+C) and started again: finished files are not loaded twice. Only public pages are read, at most
 two files at a time from each site, with a pause after each. At the end it writes send_1.zip, send_2.zip, ... into demand_downloads.
 """
@@ -10,16 +12,19 @@ import gzip
 import html
 import io
 import json
+import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
-from urllib.parse import quote, unquote, urljoin
+from urllib.parse import quote, unquote, urlencode, urljoin
 
 try:
     import requests, pypdf, truststore
@@ -41,27 +46,78 @@ def say(part, text):
             print(f"{time.strftime('%H:%M:%S')}  {part:<18} {text}", flush=True)
 
 
-def get(s, url, tries=4, **k):
-    """Content of an address, None if it does not exist, an exception if the site does not answer."""
-    m = k.pop("method", "GET")
-    for n in range(tries):
+class Answer:
+    def __init__(self, status, content):
+        self.status_code, self.content, self.ok = status, content, 200 <= status < 400
+
+    @property
+    def text(self):
+        return self.content.decode("utf8", "replace")
+
+
+def new_file():
+    i, f = tempfile.mkstemp()
+    os.close(i)
+    return f
+
+
+WINDOWS = Path(os.environ.get("SystemRoot", "C:/Windows")) / "System32/curl.exe"
+CURL = str(WINDOWS) if WINDOWS.exists() else shutil.which("curl") or "curl"
+
+
+class Refused(Exception):
+    pass
+
+
+class Site:
+    """Loads pages with Python's own connection or, where that fails, with the curl program of the computer (on Windows it uses the connection and the certificate check of Windows)."""
+    agent = "Mozilla/5.0 (student research on demand forecasting, RV University)"
+
+    def __init__(self):
+        self.s, self.headers, self.way = requests.Session(), {"User-Agent": self.agent}, None
+        self.jar = new_file()
+
+    def python(self, url):
+        r = self.s.get(url, timeout=120, headers=self.headers)
+        return Answer(r.status_code, r.content)
+
+    def curl(self, url):
+        f = new_file()
+        cmd = [CURL, "-sS", "-L", "--globoff", "--max-time", "180", "-o", f, "-w", "%{http_code}", "-b", self.jar, "-c", self.jar]
+        cmd += ["--ssl-revoke-best-effort"] if os.name == "nt" else []
+        for k, v in self.headers.items():
+            cmd += ["-H", f"{k}: {v}"]
         try:
-            r = s.request(m, url, timeout=120, **k)
-            if r.status_code == 404:
+            r = subprocess.run(cmd + [url], capture_output=True, text=True)
+            if r.returncode:
+                raise OSError(r.stderr.strip() or f"curl error {r.returncode}")
+            return Answer(int(r.stdout[-3:]), Path(f).read_bytes())
+        finally:
+            Path(f).unlink(missing_ok=True)
+
+    def get(self, url, tries=3):
+        """The answer, None if the page does not exist; an exception if no way works."""
+        err = {}
+        for n in range(tries):
+            missing = 0
+            for way in [self.way] if self.way else ["python", "curl"]:
+                try:
+                    r = getattr(self, way)(url)
+                    if r.ok:
+                        self.way = way
+                        return r
+                    if r.status_code in (401, 403):
+                        raise Refused(f"the site refuses the request (answer {r.status_code})")
+                    missing += r.status_code == 404
+                    err[way] = f"answer {r.status_code}"
+                except Refused:
+                    raise
+                except Exception as e:
+                    err[way] = str(e)[-260:]
+            if missing:
                 return None
-            if r.ok:
-                return r
-            err = f"answer {r.status_code}"
-        except requests.exceptions.RequestException as e:
-            err = type(e).__name__
-        time.sleep(5 * (n + 1))
-    raise RuntimeError(err)
-
-
-def session():
-    s = requests.Session()
-    s.headers["User-Agent"] = "Mozilla/5.0 (student research on demand forecasting, RV University; python-requests)"
-    return s
+            time.sleep(4 * (n + 1))
+        raise RuntimeError("; ".join(f"{k}: {v}" for k, v in err.items()))
 
 
 def clean(name):
@@ -72,20 +128,25 @@ def text_of(data):
     return "\n<<page>>\n".join(p.extract_text() or "" for p in pypdf.PdfReader(io.BytesIO(data)).pages)
 
 
-def many(part, jobs, keep):
-    """jobs: (name, address). keep 'text': the text of a PDF is sent, the PDF stays here; 'file': the file itself is sent."""
-    s, raw, out = session(), RAW / part, SEND / part
+def many(part, jobs, keep, s=None):
+    """jobs: (name, address or list of addresses to try). keep 'text': the text of a PDF is sent, the PDF stays here; 'file': the file itself is sent."""
+    s, raw, out = s or Site(), RAW / part, SEND / part
     raw.mkdir(parents=True, exist_ok=True); out.mkdir(parents=True, exist_ok=True)
-    count = dict(done=0, missing=0, failed=0)
+    count, last = dict(done=0, missing=0, failed=0), [""]
     samples = {n for n, _ in jobs[:: max(1, len(jobs) // 6)]}
 
     def one(job):
         name, url = job
         f = raw / clean(name)
+        if count["failed"] + count["missing"] >= 12 and not count["done"]:            # the site does not work: no use in asking a thousand times
+            return
         try:
             if not f.exists():
-                r = get(s, url)
-                time.sleep(.4)
+                for u in [url] if isinstance(url, str) else url:
+                    r = s.get(u)
+                    time.sleep(.3)
+                    if r is not None:
+                        break
                 if r is None or r.content[:4] not in (b"%PDF", b"PK\x03\x04"):
                     count["missing"] += 1
                     return
@@ -102,7 +163,7 @@ def many(part, jobs, keep):
                     g.write(x)
             count["done"] += 1
         except Exception as e:
-            count["failed"] += 1
+            count["failed"] += 1; last[0] = str(e)
             with lock, open(OUT / "problems.txt", "a", encoding="utf8") as g:
                 g.write(f"{part}\t{name}\t{type(e).__name__} {e}\n")
         n = sum(count.values())
@@ -111,30 +172,74 @@ def many(part, jobs, keep):
 
     with ThreadPoolExecutor(2) as pool:
         list(pool.map(one, jobs))
+    if not count["done"]:
+        raise RuntimeError(last[0] or "none of the files was found")
     return count["failed"]
 
 
 # ---------------------------------------------------------------- official sources
-def grid_india(kind, part, keep):
-    """The list comes from the service that the page of Grid-India itself asks."""
-    s = session()
-    r = get(s, "https://webapi.grid-india.in/api/v1/file", json=dict(_source="GRDW", _type=kind, _fileDate="", _month="00"), method="POST")
-    (SEND / part).mkdir(parents=True, exist_ok=True)
-    (SEND / part / "list.json").write_text(r.text, encoding="utf8")
-    jobs = {}
+# month of the folder: first day of the week and number in the file name
+NEW_WEEKS = """2027/01 040127 265; 2026/12 281226 312 211226 568 141226 426 071226 491; 2026/11 301126 631 231126 507 161126 554 091126 430
+2026/10 021126 140 261026 413 191026 404 121026 784 051026 184; 2026/09 280926 718 210926 974 140926 361 070926 267
+2026/08 310826 963 240826 254 170826 611 100826 819 030826 678; 2026/07 270726 911 200726 135 130726 731 060726 395
+2026/06 290626 221 220626 189 150626 141 080626 117; 2026/05 010626 936 250526 480 180526 703 110526 395
+2026/04 040526 776 270426 536 200426 807 130426 451 060426 297; 2026/03 300326 389 230326 382 160326 989 090326 663
+2026/02 020326 514 230226 156 160226 212 090226 729; 2026/01 020226 203 260126 805 190126 170 120126 599
+2025/12 050126 632 291225 354 221225 213 151225 680 081225 210; 2025/11 011225 746 241125 959 171125 339 101125 671
+2025/10 031125 271 271025 155 201025 124 131025 214 061025 877; 2025/09 290925 620 220925 733 150925 171 080925 192 060925 345
+2025/08 300825 313 230825 688 160825 135 090825 566 020825 806; 2025/07 260725 316 190725 841 120725 315 050725 830
+2025/06 280625 520 210625 654 140625 409 070625 459; 2025/05 310525 322 240525 183 170525 748 100525 443 030525 815 260425 285 190425 841"""
+NEW_ERRORS = """2026/12 301126 181 231126 206; 2026/11 161126 362 091126 644 021126 109 261026 952; 2026/10 191026 349 121026 717 051026 134 280926 582 210926 929
+2026/09 140926 225 070926 592 310826 515 240826 207; 2026/08 170826 515 100826 672 030826 762 270726 875; 2026/07 200726 542 130726 452 060726 891 290626 740 220626 283
+2026/06 150626 902 080626 511 010626 917 250526 929; 2026/05 180526 172 110526 257 040526 531 270426 545 200426 529
+2026/04 130426 360 060426 728 300326 719 230326 924; 2026/03 160326 337 090326 364 020326 353 230226 170; 2026/02 160226 450 090226 107 020226 581 260126 836
+2026/01 190126 224 120126 515 050126 207 291225 967; 2025/12 221225 371 151225 447 081225 904 011225 767 241125 733; 2025/11 171125 873 101125 692 031125 680 271025 487 201025 735 131025 445 061025 949 290925 159
+2025/09 220925 529 150925 461 080925 632 060925 617 300825 779 230825 499
+2025/08 160825 978 090825 830 020825 816 260725 925 190725 893 120725 400 050725 117 280625 830 210625 776 140625 423 070625 219 310525 167 240525 607 170525 211 100525 304 030525 809 260425 384 190425 678 120425 510 050425 782 290325 270 220325 326 150325 128 080325 697 010325 413 220225 463 150225 153 080225 992 010225 262 250125 568 180125 502 110125 818 040125 724 281224 869 211224 720"""
+OLD = "uploads/download-manager-files/"
+ODD = {"190322": "Week-ahead-all India demand forecast -19-Mar-2022-to-25-Mar-2022", "160422": "week-ahead-all-india-demand-forecast-16-Apr-2022-to-22-Apr-2022", "230422": "Week-ahead-all-India-demand-forecast- 23-Apr-2022 to 29-Apr-2022",
+       "300422": "Week-ahead-all-India-demand-forecast 30-Apr-2022 to 06-May-2022", "070522": "Week ahead all India demand forecast 07-May-2022 to 13- May-2022", "140522": "Week ahead demand forecast 14th May 2022-20th May 2022",
+       "040323": "Week ahead all India demand forecast 04-Mar-2023 to 10-Mar-2023_", "140924": "Week ahead all India demand forecast 14-Sep-2024 to 20-Sep-2024.", "150225": "Week ahead all India demand forecast 15-Feb-2025 to  21-Feb-2025",
+       "060424": "Week ahead all India demand forecast 06-Apr-2024 to 12-Apr-2024 (1)", "231223": None, "270124": None,
+       **{f"{a}0125": f"Week ahead all India demand forecast {a}-Jan-2024 to {b}-Jan-2025" for a, b in (("04", "10"), ("11", "17"), ("18", "24"), ("25", "31"))}}
 
-    def walk(x):
-        if isinstance(x, dict):
-            [walk(v) for v in x.values()]
-        elif isinstance(x, list):
-            [walk(v) for v in x]
-        elif isinstance(x, str) and x.lower().strip().endswith(".pdf") and "/" in x:
-            x = unquote(x.strip())
-            u = x if x.startswith("http") else "https://webcdn.grid-india.in/" + (x.lstrip("/") if x.lstrip("/").startswith("files") else "files/grdw/" + x.lstrip("/"))
-            jobs[x.split("/")[-1]] = quote(u, safe=":/")
-    walk(r.json())
-    say(part, f"{len(jobs)} files in the list")
-    return many(part, list(jobs.items()), keep)
+
+def week_lists():
+    """Addresses below files/grdw/: week-ahead forecasts and weekly errors. Blanks before .pdf are left out here; half of the old files have one."""
+    day = lambda x: date(2000 + int(x[4:]), int(x[2:4]), int(x[:2]))
+    long, short = (lambda d: f"{d.day:02d}-{MON[d.month - 1]}-{d.year}"), (lambda d: d.strftime("%d-%m-%y"))
+
+    def new(text):
+        for block in text.replace("\n", ";").split(";"):
+            m, *x = block.split()
+            for a, n in zip(x[::2], x[1::2]):
+                yield m, day(a), n
+    weeks, errors, W = [], [], timedelta(6)
+    for m, a, n in new(NEW_WEEKS):
+        name = "All_Regions_Demand_Forecast " if date(2025, 8, 2) <= a <= date(2025, 8, 23) else "Week ahead all India demand forecast " + (" " if date(2025, 8, 30) <= a <= date(2025, 10, 6) else "")
+        weeks.append(f"{m}/{name}{long(a)} to {long(a + W)}_{n}.pdf")
+    weeks.append("2026/05/Week ahead all India demand forecast 25-May-2026 to 31-May-2026_R1_161.pdf")
+    a = date(2022, 3, 19)
+    while a <= date(2025, 4, 19):
+        name = ODD.get(a.strftime("%d%m%y"), f"Week ahead all India demand forecast {long(a)} to {long(a + W)}")
+        weeks += [OLD + name + ".pdf"] if name else []
+        a += timedelta(7)
+    for m, a, n in new(NEW_ERRORS):
+        x = {date(2026, 1, 19): "19 -01-26", date(2026, 1, 12): "12 -01-26", date(2026, 1, 5): "05-11-26"}.get(a, short(a))
+        errors.append(f"{m}/{x} to {short(a + W)}_{n}.pdf")
+    a = date(2023, 9, 30)
+    while a <= date(2024, 12, 14):
+        errors.append(f"uploads/forecast-error/weekly-reports/{'2023-2024' if a < date(2024, 4, 6) else '2024-2025'}/{short(a)} to {short(a + W)}.pdf")
+        a += timedelta(7)
+    return weeks, errors
+
+
+def grid_india(part, names, keep):
+    """Some of the old files have a blank before .pdf; both spellings are tried."""
+    base = "https://webcdn.grid-india.in/files/grdw/"
+    (SEND / part).mkdir(parents=True, exist_ok=True)
+    (SEND / part / "list.txt").write_text("\n".join(names), encoding="utf8")
+    return many(part, [(n.split("/")[-1], [base + quote(n, safe="/()"), base + quote(n[:-4] + " .pdf", safe="/()")][: 1 if n.startswith("20") else 2]) for n in names], keep)
 
 
 def south():
@@ -144,12 +249,12 @@ def south():
 
 def west():
     """Folders 'Day Ahead Intra Day' and 'Week Ahead' of the report site of the western centre."""
-    s, base = session(), "https://reports.wrldc.in/"
+    s, base = Site(), "https://reports.wrldc.in/"
     todo, seen, jobs = ["LoadForecastErrors/Day Ahead Intra Day", "LoadForecastErrors/Week Ahead"], set(), {}
     while todo:
         p = todo.pop(0); seen.add(p)
-        t = get(s, base + "Default.aspx?path=" + quote(p, safe="")).text
-        for h, label in re.findall(r'<a[^>]*href="([^"]+)"[^>]*>(.*?)</a>', t, re.S):
+        t = s.get(base + "Default.aspx?path=" + quote(p, safe="")).text
+        for _, h, label in re.findall(r"""<a[^>]*href=(["'])(.*?)\1[^>]*>(.*?)</a>""", t, re.S):
             h, label = html.unescape(h), html.unescape(re.sub(r"<[^>]+>", "", label)).strip()
             if "Download.ashx" in h and label.lower().endswith(".pdf"):
                 jobs[label] = urljoin(base, h)
@@ -157,9 +262,9 @@ def west():
                 q = unquote(h.split("path=")[1].split("&")[0].replace("+", " ")).replace("\\", "/")
                 if q.startswith(p + "/") and q not in seen and q not in todo:
                     todo.append(q)
-        say("west", f"reading the folders, {len(jobs)} files so far") if len(seen) % 8 == 0 else None
+        say("west", f"reading folder {len(seen)}, {len(jobs)} files so far") if len(seen) % 5 == 0 else None
         time.sleep(.3)
-    return many("west", sorted(jobs.items()), "text")
+    return many("west", sorted(jobs.items()), "text", s)
 
 
 NORTH = {2024: [19774, 19775, 19776, 19777, 19778, 20199, 19780, 19781, 19782], 2025: [19783, 19784, 19785, 20321, 23462, 25957, 25958, 25959, 27585, 28015, 29057, 29521],
@@ -167,8 +272,8 @@ NORTH = {2024: [19774, 19775, 19776, 19777, 19778, 20199, 19780, 19781, 19782], 
 
 
 def north():
-    s, page, jobs = session(), "https://nrldc.in/forecast/day-ahead-forecast", {}
-    get(s, page)
+    s, page, jobs = Site(), "https://nrldc.in/forecast/day-ahead-forecast", {}
+    s.get(page)
     s.headers.update({"X-Requested-With": "XMLHttpRequest", "Referer": page})
     col = ["title", "file_name", "created_at", "action", "file_date_sort", "title_sort"]
     for i in [i for v in NORTH.values() for i in v]:
@@ -176,12 +281,12 @@ def north():
         for k, c in enumerate(col):
             q |= {f"columns[{k}][data]": c, f"columns[{k}][name]": ["title_sort", "file_name", "file_date_sort", "action", "", ""][k], f"columns[{k}][searchable]": "true",
                   f"columns[{k}][orderable]": "false" if c == "action" else "true", f"columns[{k}][search][value]": "", f"columns[{k}][search][regex]": "false"}
-        t = html.unescape(get(s, f"https://nrldc.in/get-others-list-datatable/{i}", params=q).text.replace("\\/", "/").replace('\\"', '"'))
+        t = html.unescape(s.get(f"https://nrldc.in/get-others-list-datatable/{i}?" + urlencode(q)).text.replace("\\/", "/").replace('\\"', '"'))
         for u in re.findall(r'https://nrldc\.in/download-file\?any=[^"\'<> ]+', t):
             jobs[unquote(u).split("/")[-1].split("-w-")[-1]] = u
         time.sleep(.3)
     say("north", f"{len(jobs)} files in the list")
-    return many("north", sorted(jobs.items()), "file")
+    return many("north", sorted(jobs.items()), "file", s)
 
 
 # ---------------------------------------------------------------- weather
@@ -190,7 +295,7 @@ MODELS = ["icon_global", "gem_global", "jma_gsm", "ecmwf_aifs025_single"]
 
 def weather():
     """Daily means of temperature forecasts made 1 to 7 days before, 23 places; the free service allows 5,000 units an hour and 10,000 a day."""
-    s, part = session(), SEND / "weather"
+    s, part = requests.Session(), SEND / "weather"
     part.mkdir(parents=True, exist_ok=True)
     names = [f"temperature_2m_previous_day{k}" for k in range(1, 8)]
     starts = [date(y, m, 1) for y in (2024, 2025, 2026) for m in (1, 4, 7, 10)]
@@ -235,16 +340,19 @@ PLACES = [("MH1", 18.52, 73.86), ("GJ1", 23.02, 72.57), ("UP1", 26.85, 80.95), (
 def main():
     OUT.mkdir(exist_ok=True)
     (OUT / "problems.txt").unlink(missing_ok=True)
-    parts = {"country week": lambda: grid_india("DEMAND_FORECAST", "country week", "file"), "country week error": lambda: grid_india("DEMAND_FORECAST_ERROR_WEEKLY", "country week error", "text"),
+    weeks, errors = week_lists()
+    parts = {"country week": lambda: grid_india("country week", weeks, "file"), "country week error": lambda: grid_india("country week error", errors, "text"),
              "south": south, "west": west, "north": north, "weather": weather}
+    parts = {k: v for k, v in parts.items() if not sys.argv[1:] or k in sys.argv[1:]}
     result = {}
+    print("The weather files that are complete are not loaded again. Every site reports after 25 files; this can take a few minutes.", flush=True)
 
     def run(k):
         try:
             result[k] = parts[k]()
         except Exception as e:
             result[k] = f"{type(e).__name__}: {e}"
-            say(k, f"stopped: {result[k]}"[:150])
+            say(k, f"stopped: {result[k]}"[:700])
     T = [threading.Thread(target=run, args=(k,), daemon=True) for k in parts]
     [t.start() for t in T]
     while any(t.is_alive() for t in T):

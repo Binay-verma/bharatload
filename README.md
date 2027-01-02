@@ -46,6 +46,30 @@ To check the main numbers without running any model (about one minute):
     pip install -r docs/ops_v1/requirements-daily.txt
     python src/ops_v1/check_numbers.py
 
+## Comparison with official forecasts
+
+Mean absolute percentage error of BharatLoad and of the official forecasts on the same days or weeks. Change: negative if BharatLoad is better, with 95 % interval. Only the first and the third row were fixed before the results were known.
+
+| Forecast | Period | Number | BharatLoad, % | Official, % | Change, % | BharatLoad closer, % |
+|:-----------------|:---------------------|-----------:|------------:|----------:|-----------------:|-----------:|
+| *India* |  |  |  |  |  |  |
+| Energy, next day | Oct 2023 to Nov 2026 | 1,125 days | 1.37 | 1.92 | −28 (−34 to −22) | 62 |
+| Peak, next day | Oct 2023 to Jan 2026 | 832 days | 1.54 | 2.37 | −35 (−40 to −30) | 74 |
+| Quarter hours | Jan 2026 to Nov 2026 | 293 days | 1.96 | 2.55 | −23 (−27 to −18) | 70 |
+| Energy, week | Sep 2023 to Nov 2026 | 165 weeks | 1.97 | 3.06 | −36 (−46 to −24) | 64 |
+| Peak, week | Sep 2023 to Nov 2026 | 165 weeks | 2.48 | 2.59 | −4 (−18 to 12) | 48 |
+| *Northern region* |  |  |  |  |  |  |
+| Energy, next day | May 2026 to Dec 2026 | 198 days | 2.54 | 3.53 | −28 (−40 to −12) | 66 |
+| Peak, next day | May 2026 to Dec 2026 | 198 days | 2.40 | 4.33 | −44 (−52 to −30) | 74 |
+| *Western region* |  |  |  |  |  |  |
+| Energy, next day | Jan 2025 to Jul 2026 | 545 days | 1.43 | 1.83 | −22 (−28 to −14) | 57 |
+| Peak, next day | Jan 2025 to Jul 2026 | 545 days | 1.85 | 2.17 | −15 (−23 to −5) | 57 |
+| *Southern region* |  |  |  |  |  |  |
+| Energy, next day | Oct 2023 to Dec 2026 | 1,130 days | 2.25 | 1.02 | 121 (100 to 141) | 28 |
+| Peak, next day | Oct 2023 to Dec 2026 | 1,130 days | 2.66 | 1.58 | 69 (51 to 88) | 35 |
+
+The southern load despatch centre forecasts its own region better than BharatLoad. Sources and programs: `data/ops_v1/source/SOURCES.json`, `src/ops_v1/official.py`.
+
 ## Known errors in the festival calendar
 
 Nine dates of the calendar used in the study are one day wrong for all or nearly all areas (Muharram 2021; Eid al-Adha and Onam 2026; Makar Sankranti 2023 and 2024; Chhath 2023 to 2026),

@@ -162,6 +162,45 @@ def quarter_hours():
     same("quarter hours, operator on these days", g[both].mean(), t.loc["Q3", "mean_second"], 1e-6)
 
 
+def official_forecasts():
+    """Official forecasts of the southern, western and northern region and for the coming week, against the same system."""
+    y = {t: actual(t) for t in ("energy", "peak")}
+    q = pd.read_csv(DATA / "source/official_regions.csv.gz", parse_dates=["date"])
+    t = pd.read_csv(TAB / "x_official_regions.csv").set_index(["region", "target", "system", "days"])
+    for region in ("SR", "WR", "NR"):
+        d = q[q.region == region]
+        f, a = (d.pivot(index="date", columns="block", values=c) for c in ("day_ahead", "demand"))
+        full = f.notna().all(axis=1) & a.notna().all(axis=1)
+        f, a = f[full], a[full]
+        e = y["energy"][region].reindex(f.index)
+        good = ((a.sum(axis=1) / 4000 / e - 1).abs() <= 0.03) & (f.sum(axis=1) / a.sum(axis=1)).between(1 / 1.5, 1.5)
+        for target, official in (("energy", f.sum(axis=1) / a.sum(axis=1) - 1), ("peak", f.max(axis=1) / a.max(axis=1) - 1)):
+            ours = (combination(target, "L2", 2)[region] / y[target][region] - 1).reindex(f.index)[good].dropna()
+            r = t.loc[region, target, "BharatLoad", "without faulty files" if region == "NR" else "all"]
+            same(f"{region}, {target}: days", len(ours), r.n, 0)
+            same(f"{region}, {target}: our error", 100 * ours.abs().mean(), r.ours, 1e-3)
+            same(f"{region}, {target}: official error", 100 * official[ours.index].abs().mean(), r.official, 1e-6)
+    w = pd.read_csv(DATA / "source/official_weeks.csv", parse_dates=["week"]).set_index("week")
+    t = pd.read_csv(TAB / "x_official_weeks.csv")
+    t = t[(t.system == "BharatLoad") & t.against.str.startswith("published")].set_index(["target", "weeks_of"])
+    F = {(k, h): combination(k, "L2", h)["India"] for k in ("energy", "peak") for h in range(2, 13)}
+    for target, column, top in (("energy", "energy_error", pd.Series.sum), ("peak", "peak_error", pd.Series.max)):
+        e = {}
+        for a in w.index[w[column].notna()]:
+            lead = {5: 2, 0: 6}.get(a.dayofweek)
+            days = pd.date_range(a, periods=7)
+            true = {k: y[k]["India"].reindex(days) for k in y}
+            if lead is None or any(v.isna().any() for v in true.values()):
+                continue
+            e[a] = 100 * abs(top(pd.Series([F[target, lead + i].get(x, np.nan) for i, x in enumerate(days)])) / top(true[target]) - 1)
+        e = pd.Series(e)
+        for tag, on in (("all weeks", e.index.dayofweek < 7), ("Saturday weeks", e.index.dayofweek == 5), ("Monday weeks", e.index.dayofweek == 0)):
+            r = t.loc[target, tag]
+            same(f"coming week, {target}, {tag}: weeks", on.sum(), r.n, 0)
+            same(f"coming week, {target}, {tag}: our error", e[on].mean(), r.ours, 1e-3)
+            same(f"coming week, {target}, {tag}: official error", w[column][e.index[on]].mean(), r.official, 1e-6)
+
+
 def single_states():
     """Nine states on the last 28 days of the study, and the quarter hours of Delhi (only if DELHI_FILE names the load file)."""
     t = pd.read_csv(TAB / "s_energymap_states.csv").set_index("area").iloc[:9]
@@ -207,6 +246,7 @@ def single_states():
 def later():
     """Numbers that were added after the main tests: quarter hours, rain with humidity and sunshine, all additions together, transformer, longer history, weekly energy."""
     quarter_hours()
+    official_forecasts()
     single_states()
     y = actual("energy")
     big = [str(a) for a in np.load(DATA / "weather_l3.npz")["areas"]]
@@ -321,6 +361,25 @@ def january():
             same(f"toto2_1b, energy, {tag}: MASE", np.nanmean(a[columns].to_numpy()), t.MASE["energy", tag, 2, "toto2_1b"], 1e-5)
             same(f"toto2_1b, energy, {tag}: MAPE", np.nanmean(q[columns].to_numpy()), t.MAPE["energy", tag, 2, "toto2_1b"], 1e-4)
             same(f"BharatLoad on the days of toto2_1b, {tag}: MASE", np.nanmean(ours[columns].where(a[columns].notna()).to_numpy()), t.MASE["energy", tag, 2, "system"], 1e-5)
+    # more weather models: BharatLoad with the mean of several temperature forecasts
+    big = [str(a) for a in np.load(DATA / "weather_l3.npz")["areas"]]
+    t = pd.read_csv(TAB / "x_more_weather.csv")
+    t = t[t.model == "combination"].set_index(["first", "input", "horizon", "series"])
+    for k, name, first in (("five", "five models", "2024-07-15"), ("aifs", "with AIFS", "2025-08-01")):
+        for h in (2, 7):
+            def system(w):
+                if (SMALL / f"energy_weather-{w}_L2.npz").exists() and PACKED:
+                    return forecast(f"energy_weather-{w}_L2", h)
+                f = {m: forecast(f"energy_{m}_L2", h) for m in ("ridge", "chronos2", "timesfm3", "chronos3s", f"shift-w-{w}", f"gbm-w-{w}")}
+                return geometric([f["ridge"] * f[f"shift-w-{w}"], geometric([f[m] for m in ("chronos2", "timesfm3", "chronos3s")]) * f[f"shift-w-{w}"], f[f"gbm-w-{w}"]])
+            (a, q), (b, _) = errors("energy", system(k), h), errors("energy", system("both"), h)
+            for tag, columns in (("areas", big), ("India", ["India"])):
+                u, v = a.loc[first:, columns].to_numpy(), b.loc[first:, columns].to_numpy()
+                r = t.loc[first, name, h, tag]
+                same(f"{name}, {tag}, h{h}: error", np.nanmean(q.loc[first:, columns].to_numpy()), r.MAPE, 1e-4)
+                d = 100 * (np.nanmean(u) / np.nanmean(v) - 1)
+                assert abs(d - r.change) < (0.1 if PACKED else 2e-2), (name, tag, h, d, r.change)
+                print(f"ok  {name}, {tag}, h{h}: change {d:.3f} against {r.change:.3f}")
     # checked calendar: the flags of every area are made again here from the two lists of dates
     typed = pd.read_csv(DATA / "festival_typed.csv", index_col=0, parse_dates=True)
     dates, fix = pd.read_csv(DATA / "festival_dates.csv", parse_dates=["date"]), pd.read_csv(DATA / "festival_corrections.csv", parse_dates=["old", "new"])

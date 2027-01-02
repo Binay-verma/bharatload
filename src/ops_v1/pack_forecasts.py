@@ -1,6 +1,7 @@
 """Small copies of the main forecasts for the repository (the full files take about 200 MB).
 
 python pack_forecasts.py          writes results/ops_v1/forecasts/{target}_{model}_{level}.npz for the models of the main study
+python pack_forecasts.py weather  BharatLoad with the mean of several weather models (more_weather.py), from July 2024: energy_weather-NAME_L2
 python pack_forecasts.py later    the same for the newer foundation models, the checked festival calendar and the additions for the peak (January 2027)
 
 How to read one:
@@ -70,5 +71,13 @@ def later():
     print("all together", round(total / 1e6, 1), "MB")
 
 
+def weather():
+    with np.load(OUT / "energy_combination_L2.npz") as z:
+        ident = dict(origin=z["origin"], series=z["series"])
+    for k in ("both", "five", "aifs"):
+        sh = K.load("energy", f"shift-w-{k}", "L2")
+        put(f"energy_weather-{k}_L2", (K.load("energy", "ridge", "L2") + sh + K.fm("energy", "L2") + sh + K.load("energy", f"gbm-w-{k}", "L2")) / 3, ident)
+
+
 if __name__ == "__main__":
-    later() if "later" in sys.argv else main()
+    {"later": later, "weather": weather}.get(sys.argv[1] if len(sys.argv) > 1 else "", main)()
