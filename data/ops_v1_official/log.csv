@@ -1,0 +1,5 @@
+time,source,answer
+2027-01-02 19:21:21+05:30,country,"RuntimeError: python: ('Connection aborted.', ConnectionResetError(104, 'Connection reset by peer')); curl: curl: (35) Recv failure: Connection reset by peer"
+2027-01-02 19:21:21+05:30,east,"RuntimeError: python: HTTPSConnectionPool(host='erldc.in', port=443): Read timed out. (read timeout=180); curl: curl: (28) Connection timed out after 180000 milliseconds"
+2027-01-02 19:21:21+05:30,north,"ReadTimeout: HTTPSConnectionPool(host='nrldc.in', port=443): Read timed out. (read timeout=120)"
+2027-01-02 19:21:21+05:30,south,"RuntimeError: python: HTTPSConnectionPool(host='www.srldc.in', port=443): Read timed out. (read timeout=180); curl: curl: (28) Connection timed out after 180000 milliseconds"
