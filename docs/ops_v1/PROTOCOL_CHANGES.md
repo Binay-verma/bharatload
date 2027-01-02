@@ -156,3 +156,5 @@
   fourth origin, as planned at 01:21 IST.
 - 2 January 2027, 12:03 IST. Result of Toto 2.0 with one billion weights for the energy, from every fourth origin (`n_subset.csv`, 363 scored days): day-ahead error over the areas 0.4 % lower than with 313 million weights on the same days, equal to
   that of Chronos-2 and 0.7 % higher than those of TimesFM-3.0 and Chronos-3-small. In place of the mean of the three members it changes the error of BharatLoad by +0.13 % (-0.10 to 0.44), as fourth member by -0.02 % (-0.08 to 0.06).
+- 2 January 2027, 12:12 IST. Third repair of the start of the daily job. Since 09:15 IST GitHub has started none of the planned runs. The job can now start its own next run: a second job waits one hour in an environment with a wait timer, which uses no
+  computer, and then starts the next run. This works only after the owner of the repository has set the wait timer; until then the schedule and a start by hand remain. `daily.py`, the models and all settings are unchanged.
