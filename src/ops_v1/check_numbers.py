@@ -313,6 +313,14 @@ def january():
                 d = 100 * (np.nansum(u.where(v.notna()).to_numpy()) / np.nansum(v.to_numpy()) - 1)
                 assert abs(d - swap[target, tag, 2, f"{m} as fourth member of FM"]) < (0.03 if PACKED else 1e-3), (m, target, tag, d)
                 print(f"ok  {m} as fourth member, {target}, {tag}: change {d:.3f}")
+    if there("energy_toto2_1b_L2"):                                                     # from every fourth day
+        a, q = errors("energy", forecast("energy_toto2_1b_L2", 2), 2)
+        t = pd.read_csv(TAB / "n_subset.csv").set_index(["target", "series", "horizon", "model"])
+        ours = errors("energy", combination("energy", "L2", 2), 2)[0]
+        for tag, columns in groups:
+            same(f"toto2_1b, energy, {tag}: MASE", np.nanmean(a[columns].to_numpy()), t.MASE["energy", tag, 2, "toto2_1b"], 1e-5)
+            same(f"toto2_1b, energy, {tag}: MAPE", np.nanmean(q[columns].to_numpy()), t.MAPE["energy", tag, 2, "toto2_1b"], 1e-4)
+            same(f"BharatLoad on the days of toto2_1b, {tag}: MASE", np.nanmean(ours[columns].where(a[columns].notna()).to_numpy()), t.MASE["energy", tag, 2, "system"], 1e-5)
     # checked calendar: the flags of every area are made again here from the two lists of dates
     typed = pd.read_csv(DATA / "festival_typed.csv", index_col=0, parse_dates=True)
     dates, fix = pd.read_csv(DATA / "festival_dates.csv", parse_dates=["date"]), pd.read_csv(DATA / "festival_corrections.csv", parse_dates=["old", "new"])

@@ -54,7 +54,7 @@ What the corrections and a separate weight for every festival change is in `resu
 
 ## Newer foundation models
 
-Toto 2.0 (4, 22 and 313 million weights), t0-gamma, Timestral-209M and TiRex-2 were tested afterwards on the same days and with the same input (`results/ops_v1/tables/n_*.csv`).
+Toto 2.0 (4, 22, 313 and 1,041 million weights), t0-gamma, Timestral-209M and TiRex-2 were tested afterwards on the same days and with the same input (`results/ops_v1/tables/n_*.csv`).
 None of them changes the error of BharatLoad by an amount that matters.
 
 ## Read a forecast

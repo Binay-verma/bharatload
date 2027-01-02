@@ -154,3 +154,5 @@
 - 2 January 2027, 10:56 IST. Result of all additions for the daily peak (`x_together_peak.csv`), target days from 15 July 2024: with both weather models, rain, humidity and sunshine the day-ahead error of the large areas changes by -5.7 %, with the
   recurrent network as fourth member by -7.0 % (95 % interval -8.0 to -6.1); India -7.0 %. The two small sizes of Toto 2.0 for the peak are also above the members. Toto 2.0 with one billion weights is computed now for the energy, from every
   fourth origin, as planned at 01:21 IST.
+- 2 January 2027, 12:03 IST. Result of Toto 2.0 with one billion weights for the energy, from every fourth origin (`n_subset.csv`, 363 scored days): day-ahead error over the areas 0.4 % lower than with 313 million weights on the same days, equal to
+  that of Chronos-2 and 0.7 % higher than those of TimesFM-3.0 and Chronos-3-small. In place of the mean of the three members it changes the error of BharatLoad by +0.13 % (-0.10 to 0.44), as fourth member by -0.02 % (-0.08 to 0.06).
