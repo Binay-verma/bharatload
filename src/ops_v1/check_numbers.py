@@ -163,11 +163,11 @@ def quarter_hours():
 
 
 def official_forecasts():
-    """Official forecasts of the southern, western and northern region and for the coming week, against the same system."""
+    """Official forecasts of four regions, of single states and for the coming week, against the same system."""
     y = {t: actual(t) for t in ("energy", "peak")}
     q = pd.read_csv(DATA / "source/official_regions.csv.gz", parse_dates=["date"])
     t = pd.read_csv(TAB / "x_official_regions.csv").set_index(["region", "target", "system", "days"])
-    for region in ("SR", "WR", "NR"):
+    for region in ("SR", "WR", "NR", "ER"):
         d = q[q.region == region]
         f, a = (d.pivot(index="date", columns="block", values=c) for c in ("day_ahead", "demand"))
         full = f.notna().all(axis=1) & a.notna().all(axis=1)
@@ -176,10 +176,33 @@ def official_forecasts():
         good = ((a.sum(axis=1) / 4000 / e - 1).abs() <= 0.03) & (f.sum(axis=1) / a.sum(axis=1)).between(1 / 1.5, 1.5)
         for target, official in (("energy", f.sum(axis=1) / a.sum(axis=1) - 1), ("peak", f.max(axis=1) / a.max(axis=1) - 1)):
             ours = (combination(target, "L2", 2)[region] / y[target][region] - 1).reindex(f.index)[good].dropna()
-            r = t.loc[region, target, "BharatLoad", "without faulty files" if region == "NR" else "all"]
+            r = t.loc[region, target, "BharatLoad", "without faulty files" if region in ("NR", "ER") else "all"]
             same(f"{region}, {target}: days", len(ours), r.n, 0)
             same(f"{region}, {target}: our error", 100 * ours.abs().mean(), r.ours, 1e-3)
             same(f"{region}, {target}: official error", 100 * official[ours.index].abs().mean(), r.official, 1e-6)
+    b = pd.read_csv(DATA / "source/official_states_blocks.csv.gz", parse_dates=["date"])
+    c = pd.read_csv(DATA / "source/official_states_days.csv", parse_dates=["date"]).set_index(["date", "area"])
+    t = pd.read_csv(TAB / "x_official_states.csv").set_index(["days", "target", "system", "area"])
+    f, a, top_f, top_a = (getattr(b.groupby(["date", "area"])[k], how)().unstack() for k, how in (("day_ahead", "sum"), ("demand", "sum"), ("day_ahead", "max"), ("demand", "max")))
+    charts = c[c.energy_demand.notna()]
+    f, a = (x.div(4000).combine_first(charts[k].unstack()) for x, k in ((f, "energy_day_ahead"), (a, "energy_demand")))
+    keep = {"all": a.notna(), "same record": (a / y["energy"].reindex(a.index)[a.columns] - 1).abs() <= .03}
+    for target, official in (("energy", f / a - 1), ("peak", top_f / top_a - 1)):
+        ours = (combination(target, "L2", 2) / y[target] - 1).reindex(official.index)[official.columns]
+        for days, on in keep.items():
+            on = on.reindex(official.index)[official.columns] & ours.notna() & official.notna()
+            r = t.loc[days, target, "BharatLoad", "mean of the states"]
+            same(f"states, {target}, {days}: days", int(on.to_numpy().sum()), r.n, 0)
+            same(f"states, {target}, {days}: our error, mean of the states", 100 * ours.where(on).abs().mean().mean(), r.ours, 2e-3)
+            same(f"states, {target}, {days}: official error", 100 * official.where(on).abs().mean().mean(), r.official, 1e-3)
+    t = pd.read_csv(TAB / "x_official_states_blocks.csv").set_index("area")
+    ours = (combination("energy", "L2", 2) / y["energy"] - 1).abs().mul(100)
+    for s in t.index[:-1]:
+        d = c.xs(s, level="area").mape_day_ahead
+        d = d[(s != "Telangana") | (d.index < "2026-04-01")]
+        both = ours[s].reindex(d.index).notna()
+        same(f"{s}, quarter hours: official error", d[both].mean(), t.official_blocks[s], 1e-3)
+        same(f"{s}, quarter hours: our error of the energy", ours[s].reindex(d.index).mean(), t.ours[s], 2e-3)
     w = pd.read_csv(DATA / "source/official_weeks.csv", parse_dates=["week"]).set_index("week")
     t = pd.read_csv(TAB / "x_official_weeks.csv")
     t = t[(t.system == "BharatLoad") & t.against.str.startswith("published")].set_index(["target", "weeks_of"])

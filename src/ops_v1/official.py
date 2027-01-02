@@ -1,4 +1,4 @@
-"""Exploratory: the system against official forecasts of Grid-India and of two regional load despatch centres (files loaded on 2 January 2027 with download_official.py).
+"""Exploratory: the system against official forecasts of Grid-India and of four regional load despatch centres (files loaded on 2 January 2027 with download_official.py).
 
 python official.py build FOLDER     FOLDER holds the unpacked send_*.zip -> data/ops_v1/source/official_regions.csv.gz, official_weeks.csv, official_week_curves.csv.gz
 python official.py analyse          tables x_official_*.csv
@@ -60,18 +60,25 @@ def west(folder):
 
 
 def east(folder):
-    """Same table as in the west; the day is taken from the list of the centre and compared with the date inside the file."""
-    rows = []
+    """Same table as in the west. The day is the one in the file name; files with another date inside are left out, and of two files for a day the second one, if it is not the same."""
+    rows, other, seen = [], [], {}
     for p in sorted((folder / "east").glob("day *.txt.gz")):
-        day, t = p.name[4:14], text(p)
-        q = re.search(r"For\s*Date\s*:?\s*(\d\d)[-./](\d\d)[-./](?:20)?(\d\d)", t)
-        if not q or f"20{q[3]}-{q[2]}-{q[1]}" != day:
-            print("other date inside, left out:", p.name, q and q[0]); continue
-        for l in t.splitlines():
-            m = re.match(r"\s*(\d{1,2})\s+\d\d:\d\d\s*-\s*\d\d:\d\d\s+(.*)", l)
-            v = [float(x.replace(",", "")) for x in re.findall(r"-?[\d,]*\.?\d+", m[2])] if m else []
-            if len(v) == 5 and abs(v[2] - v[0] - v[3]) < 2.5:
-                rows.append(("ER", day, int(m[1]), *v[:3]))
+        n, t = re.search(r"(\d\d)[-_]?(\d\d)[-_]?(20\d\d)", p.name[24:]), text(p)
+        q = re.search(r"For\s*Date\s*:?\s*(\d\d[-./]\w{2,3}[-./]\d{2,4})", t)
+        day = f"{n[3]}-{n[2]}-{n[1]}" if n else p.name[4:14]
+        if not q or str(pd.to_datetime(q[1], dayfirst=True, format="mixed").date()) != day:
+            other.append(day); continue
+        one = []                                                                   # a row: number and time of the block, two forecasts, demand, two differences; since December 2026 some files have every value on a line of its own
+        for b, v in re.findall(r"\b(\d{1,2})\s+\d\d:\d\d\s*-\s*\d\d:\d\d((?:\s+-?[\d,]*\.?\d+(?:[eE]-?\d+)?){5})(?!\S)", t):
+            v = [float(x.replace(",", "")) for x in v.split()]
+            if abs(v[2] - v[0] - v[3]) < 2.5 and abs(v[2] - v[1] - v[4]) < 2.5:
+                one.append(("ER", day, int(b), *v[:3]))
+        if len(one) > 96:                                                          # one file holds the same table twice
+            one = list(dict.fromkeys(one))
+        if day in seen:
+            print("second file for", day, "the same" if seen[day] == one else f"different, {len(seen[day])} and {len(one)} blocks"); continue
+        seen[day] = one; rows += one
+    print("east: other date inside, left out:", len(other), other)
     return rows
 
 
@@ -97,6 +104,9 @@ def chart(p):
         t = " ".join((d.pages[0].dedupe_chars().extract_text() or "").split()).replace("‐", "-")
         w = re.findall(r"(\d{1,2})\s*-\s*([A-Z][a-z]{2})\s*-\s*(20\d\d)", t)
         week = pd.Timestamp(" ".join(w[-1])) - pd.Timedelta(days=6) if w else pd.NaT
+        n = re.search(r"(\d{1,2})\s*-\s*([A-Z][a-z]{2})\s*-\s*(20\d\d)", Path(p).name)
+        if n and week + pd.Timedelta(days=1) < made <= pd.Timestamp(" ".join(n.groups())):            # the chart for 4 January 2027 still has the title of the week before
+            week = pd.Timestamp(" ".join(n.groups()))
         for pg in d.pages:
             C = [c for c in pg.curves if len(c["pts"]) >= 450]
             if not C:
@@ -142,7 +152,7 @@ def weekly(p):
 
 def build(folder):
     folder = Path(folder)
-    d = pd.DataFrame(south(folder) + west(folder) + north(folder), columns=["region", "date", "block", "day_ahead", "intraday", "demand"])
+    d = pd.DataFrame(south(folder) + west(folder) + north(folder) + east(folder), columns=["region", "date", "block", "day_ahead", "intraday", "demand"])
     assert not d.duplicated(["region", "date", "block"]).any()
     d.to_csv(SRC / "official_regions.csv.gz", index=False)
     print(d.groupby("region").date.agg(["nunique", "min", "max"]))
@@ -192,7 +202,7 @@ FAULTY = 1.5                                                                    
 
 
 def regions():
-    d = pd.read_csv(SRC / "official_regions.csv.gz", parse_dates=["date"])
+    d = pd.read_csv(SRC / "official_regions.csv.gz", parse_dates=["date"]).query("date <= '2026-12-24'")     # target days of the study
     g = d.groupby(["region", "date"]).agg(n=("demand", "count"), m=("day_ahead", "count"), fe=("day_ahead", "sum"), ae=("demand", "sum"), fp=("day_ahead", "max"), ap=("demand", "max")).reset_index()
     g[["fe", "ae"]] /= 4000
     mape = (100 * (d.demand - d.day_ahead).abs() / d.demand).groupby([d.region, d.date]).mean()
@@ -202,6 +212,11 @@ def regions():
     full = (g.n == 96) & (g.m == 96)
     near = (100 * (g.ae / g.e - 1)).abs() <= 3
     print("days", g.groupby("region").size().to_dict(), "| complete", full.groupby(g.region).sum().to_dict(), "| records differ by more than 3 %", (full & ~near & g.e.notna()).groupby(g.region).sum().to_dict())
+    x, (org, F) = g[full & (g.fe / g.ae).between(1 / FAULTY, FAULTY)], ours("energy")     # the same comparison with the days on which the two records differ by more than 3 %
+    v = F[org.get_indexer(x.date - pd.Timedelta(days=2)), [core.SERIES.index(r) for r in x.region], 1]
+    x = x.assign(ours=100 * np.abs(v / x.e - 1), official=100 * np.abs(x.fe / x.ae - 1))[(org.get_indexer(x.date - pd.Timedelta(days=2)) >= 0) & x.e.notna()]
+    any_record = x.groupby("region").agg(days=("date", "size"), ours=("ours", "mean"), official=("official", "mean"))
+    any_record.round(4).to_csv(TAB / "x_official_regions_any_record.csv"); print("with all days, whatever the record:\n", any_record.round(3).to_string())
     g = g[full & near].copy()
     bad = (g.fe / g.ae > FAULTY) | (g.fe / g.ae < 1 / FAULTY)
     print("faulty official forecasts:", g[bad][["region", "date"]].assign(ratio=(g.fe / g.ae).round(2)).to_string(index=False))
@@ -218,7 +233,8 @@ def regions():
             g[f"{target} {name}"] = 100 * np.abs(v / g[y] - 1)
             g[f"{target} {name} signed"] = 100 * (v / g[y] - 1)
         org, F = ours(target)                                                   # the same system one day later: it then knows the whole day before the target day, more than a centre can know at noon
-        v = F[org.get_indexer(g.date - pd.Timedelta(days=1)), j, 0]
+        at = org.get_indexer(g.date - pd.Timedelta(days=1))
+        v = np.where(at >= 0, F[at, j, 0], np.nan)
         g[f"{target} BharatLoad, one day later"], g[f"{target} BharatLoad, one day later signed"] = 100 * np.abs(v / g[y] - 1), 100 * (v / g[y] - 1)
         g[f"{target} official"] = 100 * np.abs(g[f] / g[a] - 1)
         g[f"{target} official signed"] = 100 * (g[f] / g[a] - 1)

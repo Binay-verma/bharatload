@@ -1,18 +1,9 @@
-# Collects the public forecast files of the load despatch centres about once a week (docs/ops_v1/OFFICIAL_2027.md). It writes only data/ops_v1_official.
+# Collects the public forecast files of the load despatch centres (docs/ops_v1/OFFICIAL_2027.md). It writes only data/ops_v1_official.
+# The sites did not answer GitHub on 2 January 2027, so the files are loaded on the author's computer (download_official.py 2027), and this job runs only when it is started by hand.
 # No comparison with the forecasts of BharatLoad is made here. To switch it off: Actions > official files > ... > Disable workflow.
 name: official files
 on:
-  workflow_run:
-    workflows: ["daily forecast"]
-    types: [completed]
-  schedule:
-    - cron: "23 6 * * *"
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/official_files.yml
-      - src/ops_v1/official_2027.py
 permissions:
   contents: write
 concurrency:

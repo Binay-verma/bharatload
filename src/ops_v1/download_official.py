@@ -5,6 +5,7 @@
 3. Archived temperature forecasts of four more weather models for 23 places (Open-Meteo, free service for non-commercial use)
 
 python download_official.py east states      loads only the parts that are named (west, south, north, east, states, weather), also while another run is going on in a second window
+python download_official.py 2027             once a month from January to July 2027: the new files since 25 December 2026 for the comparison of docs/ops_v1/OFFICIAL_2027.md
 
 It can be stopped at any time (Ctrl+C) and started again: finished files are not loaded twice. Only public pages are read, at most
 two files at a time from each site, with a pause after each. At the end it writes send_1.zip, send_2.zip, ... into demand_downloads.
@@ -78,17 +79,19 @@ class Site:
         self.s, self.headers, self.way = requests.Session(), {"User-Agent": self.agent}, None
         self.jar = new_file()
 
-    def python(self, url, body=None, more={}):
-        r = self.s.request("POST" if body else "GET", url, timeout=180, headers=self.headers | more, json=body)
+    def python(self, url, body=None, more={}, form=None):
+        r = self.s.request("POST" if body or form else "GET", url, timeout=180, headers=self.headers | more, json=body, data=form)
         return Answer(r.status_code, r.content, r.headers.get("Content-Range", ""))
 
-    def curl(self, url, body=None, more={}):
+    def curl(self, url, body=None, more={}, form=None):
         f, g, h = new_file(), None, new_file()
         cmd = [CURL, "-sS", "-L", "--globoff", "--max-time", "180", "-o", f, "-D", h, "-w", "%{http_code}", "-b", self.jar, "-c", self.jar]
         cmd += ["--ssl-revoke-best-effort"] if os.name == "nt" else []
         if body:
             g = new_file(); Path(g).write_text(json.dumps(body))
             cmd += ["--data-binary", "@" + g, "-H", "Content-Type: application/json"]
+        for k, v in (form or {}).items():
+            cmd += ["--data-urlencode", f"{k}={v}"]
         for k, v in (self.headers | more).items():
             cmd += ["-H", f"{k}: {v}"]
         try:
@@ -100,14 +103,14 @@ class Site:
         finally:
             [Path(x).unlink(missing_ok=True) for x in (f, g, h) if x]
 
-    def get(self, url, tries=3, body=None, more={}):
+    def get(self, url, tries=3, body=None, more={}, form=None):
         """The answer, None if the page does not exist; an exception if no way works."""
         err = {}
         for n in range(tries):
             missing = 0
             for way in [self.way] if self.way else ["python", "curl"]:
                 try:
-                    r = getattr(self, way)(url, body, more)
+                    r = getattr(self, way)(url, body, more, form)
                     if r.ok:
                         self.way = way
                         return r
@@ -480,6 +483,114 @@ def states():
 MODELS = ["icon_global", "gem_global", "jma_gsm", "ecmwf_aifs025_single"]
 
 
+# ---------------------------------------------------------------- new files of 2027
+SINCE = date(2026, 12, 25)
+
+
+def new_east():
+    s, base = Site(), "https://erldc.in/api//"
+    s.headers["Referer"] = "https://erldc.in/systemoperation/forecasting/dayaheadforecastingerror"
+    q = {"filterOptions": {"filterBy": "Date Range", "filterRange": [f"{SINCE - timedelta(1)}T18:30:00.000Z", f"{date.today()}T18:29:59.000Z"], "filterFY": None, "filterQuarter": None, "defaultFiltering": None}, "targetTableClass": "DayAheadForecastingError"}
+    for p in json.loads(s.get(base + "fetchAllStandardData", body=q).text)["data"]["products"]:
+        day = date(1970, 1, 1) + timedelta(seconds=p["fileDate"] / 1000 + 19800)
+        if day >= SINCE:
+            yield "east", f"day {day} {p['id'][:8]} {p['fileName']}", lambda i=p["id"]: s.get(f"{base}downloadFile/DayAheadForecastingError/{i}")
+
+
+def new_north():
+    """The page asks its server for the folders of a year and the files of a month."""
+    s, page = Site(), "https://nrldc.in/forecast/day-ahead-forecast"
+    token = re.search(r'name="_token"[^>]*value="([^"]+)"', s.get(page).text)[1]
+    s.headers.update({"X-Requested-With": "XMLHttpRequest", "X-CSRF-TOKEN": token, "Referer": page, "Accept": "application/json"})
+    folders = lambda i: re.findall(r'data-folderid="(\d+)" data-foldername="([^"]+)"', s.get(f"https://nrldc.in/get-files-list/{i}", form={"currentRoute": "day ahead forecast", "_token": token}).text.replace("\\", ""))
+    months, d = set(), SINCE
+    while d <= date.today():
+        months.add(MON[d.month - 1]); d += timedelta(1)
+    for year, label in folders(148):
+        if max(map(int, re.findall(r"\d{4}", label))) < SINCE.year:
+            continue
+        for i, month in folders(year):
+            if month[:3] not in months:
+                continue
+            q = {"draw": 1, "start": 0, "length": 100, "search": "", "order[0][column]": 2, "order[0][dir]": "Desc", "order[0][name]": "file_date_sort"}
+            for k, c in enumerate(["title", "file_name", "created_at", "action", "file_date_sort", "title_sort"]):
+                q |= {f"columns[{k}][data]": c, f"columns[{k}][name]": ["title_sort", "file_name", "file_date_sort", "action", "", ""][k], f"columns[{k}][searchable]": "true",
+                      f"columns[{k}][orderable]": "false" if c == "action" else "true", f"columns[{k}][search][value]": "", f"columns[{k}][search][regex]": "false"}
+            t = html.unescape(s.get(f"https://nrldc.in/get-others-list-datatable/{i}?" + urlencode(q)).text.replace("\\/", "/").replace('\\"', '"'))
+            for u in re.findall(r'https://nrldc\.in/download-file\?any=[^"\'<> ]+', t):
+                name = unquote(u).split("/")[-1].split("-w-")[-1]
+                x = re.search(r"(\d\d)[-_](\d\d)[-_](\d{4})", name)
+                if x and date(int(x[3]), int(x[2]), int(x[1])) >= SINCE:
+                    yield "north", name, lambda u=u: s.get(u)
+
+
+def new_south():
+    """The files of the south appear weeks later, so every missing day is asked for again."""
+    s = Site()
+    for k in range((date.today() - SINCE).days):
+        d = SINCE + timedelta(k)
+        yield "south", f"{d}.pdf", lambda d=d: s.get(f"https://www.srldc.in/var/ftp/reports/Forecast_Error/{d.year}/{MON[d.month - 1]}{d.year % 100:02d}/{d}.pdf")
+
+
+def new_country():
+    """Week-ahead charts and weekly errors of Grid-India. The daily notes are only listed, because the registered test reads them from another source."""
+    s, notes = Site(), []
+    for year in ("2026-27", "2027-28"):
+        for kind, folder in (("DEMAND_FORECAST", "country week"), ("DEMAND_FORECAST_ERROR_WEEKLY", "country week error"), ("DEMAND_FORECAST_ERROR_DAILY", "")):
+            j = json.loads(s.get("https://webapi.grid-india.in/api/v1/file", body={"_source": "GRDW", "_type": kind, "_fileDate": year, "_month": "ALL"}).text)
+            for x in j.get("retData") or []:
+                if not folder:
+                    notes.append((str(x["Field2"]), x["Title_"]))
+                elif str(x["Field2"])[:10] >= str(SINCE - timedelta(10)):
+                    yield folder, unquote(x["FilePath"]).split("/")[-1], lambda f=x["FilePath"]: s.get("https://webcdn.grid-india.in/" + f.replace(" ", "%20"))
+    yield "newest daily notes", "newest_daily_notes.txt", lambda: Answer(200, "\n".join("\t".join(n) for n in sorted(set(notes))[-5:]).encode(), "")
+
+
+def collect_new(out, known=(), raw=None):
+    """Loads the files that are not known yet; a PDF is kept as its text, except for the charts. Returns the answer of every source."""
+    state = []
+    for source, files in (("east", new_east), ("north", new_north), ("south", new_south), ("country", new_country)):
+        n = there = miss = 0
+        try:
+            for folder, name, load in files():
+                name = clean(name)
+                f = Path(raw) / folder / name if raw else None
+                if name in known:
+                    continue
+                if f and f.exists():
+                    data = f.read_bytes(); there += 1
+                else:
+                    r = load()
+                    time.sleep(.4)
+                    if r is None or not r.content:
+                        miss += 1
+                        if miss == 10 and source == "south":
+                            break
+                        continue
+                    data = r.content; n += 1
+                    if f and not name.startswith("newest"):
+                        f.parent.mkdir(parents=True, exist_ok=True); f.write_bytes(data)
+                (out / folder).mkdir(parents=True, exist_ok=True)
+                if data[:4] == b"%PDF" and folder != "country week":
+                    with gzip.open(out / folder / f"{name}.txt.gz", "wt", encoding="utf8") as g:
+                        g.write(text_of(data))
+                else:
+                    (out / folder / name).write_bytes(data)
+            state.append((source, f"{n} new files" + (f", {there} loaded before" if there else "")))
+        except Exception as e:
+            state.append((source, f"{type(e).__name__}: {str(e)[:160]}"))
+        say(*state[-1])
+    return state
+
+
+def new_2027():
+    (SEND / "2027").mkdir(parents=True, exist_ok=True)
+    state = collect_new(SEND / "2027", raw=RAW / "2027")
+    (SEND / "2027" / "answers.json").write_text(json.dumps(dict(state), indent=1))
+    bad = [a for a, b in state if "new files" not in b]
+    return f"no answer from: {', '.join(bad)}; start the script again" if bad else 0
+
+
 def weather():
     """Daily means of temperature forecasts made 1 to 7 days before, 23 places; the free service allows 5,000 units an hour and 10,000 a day."""
     s, part = requests.Session(), SEND / "weather"
@@ -529,8 +640,8 @@ def main():
     (OUT / "problems.txt").unlink(missing_ok=True)
     weeks, errors = week_lists()
     parts = {"country week": lambda: grid_india("country week", weeks, "file"), "country week error": lambda: grid_india("country week error", errors, "text"),
-             "south": south, "west": west, "north": north, "east": east, "states": states, "weather": weather}
-    parts = {k: v for k, v in parts.items() if not sys.argv[1:] or k in sys.argv[1:]}
+             "south": south, "west": west, "north": north, "east": east, "states": states, "weather": weather, "2027": new_2027}
+    parts = {k: v for k, v in parts.items() if k in (sys.argv[1:] or [p for p in parts if p != "2027"])}
     result = {}
     print("Files that are complete are not loaded again. Most parts report after 25 files; this can take a few minutes.", flush=True)
 

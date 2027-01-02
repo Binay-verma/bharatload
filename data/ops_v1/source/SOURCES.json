@@ -66,14 +66,19 @@
   "licence": "MIT (both); facts quoted with the source"
  },
  "official_regions.csv.gz": {
-  "what": "Official forecasts (day ahead and within the day) and demand in quarter hours, in MW: southern region 1 October 2023 to 9 December 2026, western region 1 January 2025 to 29 July 2026, northern region 13 May 2026 to 1 January 2027. Made by src/ops_v1/official.py build from the original files",
-  "from": "Southern Regional Load Despatch Centre, https://www.srldc.in/Daily-Reports (Forecast_Error), Western Regional Load Despatch Centre, https://reports.wrldc.in/ (Load Forecast Error), and Northern Regional Load Despatch Centre, https://nrldc.in/forecast/day-ahead-forecast; loaded on 2 January 2027 with src/ops_v1/download_official.py. In four northern files the date inside is wrong, and the date of the file name is used. 684 older northern files are no longer on the site",
+  "what": "Official forecasts (day ahead and within the day) and demand in quarter hours, in MW: southern region 1 October 2023 to 9 December 2026, western region 1 January 2025 to 29 July 2026, northern region 13 May 2026 to 1 January 2027, eastern region 28 September 2023 to 1 January 2027. Made by src/ops_v1/official.py build from the original files",
+  "from": "Southern Regional Load Despatch Centre, https://www.srldc.in/Daily-Reports (Forecast_Error), Western Regional Load Despatch Centre, https://reports.wrldc.in/ (Load Forecast Error), Northern Regional Load Despatch Centre, https://nrldc.in/forecast/day-ahead-forecast, and Eastern Regional Load Despatch Centre, https://erldc.in/systemoperation/forecasting/dayaheadforecastingerror; loaded on 2 January 2027 with src/ops_v1/download_official.py. In four northern files the date inside is wrong, and the date of the file name is used. 684 older northern files are no longer on the site. 33 eastern files with another date inside are left out",
   "licence": "public files of a government company; facts quoted with the source"
  },
  "official_weeks.csv, official_week_curves.csv.gz": {
   "what": "Forecasts of the demand of India for the coming week: date of the chart, published errors of energy and highest demand (%), and the 672 quarter hours read from the lines of the charts (MW). Column check: largest difference from the evening peaks printed in the chart, %",
   "from": "Grid Controller of India, https://grid-india.in/en/operations/demand-forecast and https://grid-india.in/en/operations/demand-forecast-error-weekly; loaded on 2 January 2027 with src/ops_v1/download_official.py. 99 older files of the first page are no longer there",
   "licence": "public files of a government company; facts quoted with the source"
+ },
+ "official_states_blocks.csv.gz, official_states_days.csv": {
+  "what": "Forecasts of state load despatch centres. Blocks: day-ahead, intraday, week-ahead and month-ahead forecast and demand in quarter hours (MW) for Karnataka and Kerala (March, June, August 2026), Andhra Pradesh (June), Tamil Nadu (June, August) and Telangana (August). Days: daily energy of Andhra Pradesh (GWh), and the error over the quarter hours (%) as given by the centres, also for Puducherry, Telangana in March 2026, and Maharashtra, Gujarat, Madhya Pradesh and Chhattisgarh in September and November 2026. Made by src/ops_v1/official_states.py build",
+  "from": "Annexures to the minutes of the Southern Regional Power Committee, meetings 213, 237, 240 and 242, https://srpc.gov.in; minutes of the Western Regional Power Committee, meetings 608 and 610, https://www.wrpc.gov.in (charts of the Western Regional Load Despatch Centre, values read from the labels); loaded on 2 January 2027 with src/ops_v1/download_official.py",
+  "licence": "public files of government bodies; facts quoted with the source"
  },
  "official_south_charts.csv": {
   "what": "80 southern days drawn at random (seed 20270102): does the chart published for the day show the same day-ahead curve as the table written later, how many days before the target day and at what hour was the chart written",
